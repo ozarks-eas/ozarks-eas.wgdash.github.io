@@ -1,152 +1,655 @@
 <!DOCTYPE html>
 <html lang="en">
-  <head>
-    <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Storm Intensity Viewer</title>
-    <link
-      rel="icon"
-      type="image/x-icon"
-      href="https://cdn.glitch.global/10289291-dda7-497d-a43c-f017e0457b15/image_2023-12-16_172444899.png?v=1739490392300"
-    />
-    <link
-      rel="stylesheet"
-      href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
-    />
-    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-    <style>
-      :root {
-        --bg-color: #2c2c2c;
-        --text-color: #ffffff;
-        --card-color: #3a3a3a;
-        --title-color: #ffffff;
-        --button-bg: #ffffff;
-        --button-text: #000000;
-        --map-border: #444;
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Storm Intensity Viewer</title>
+  <link
+    rel="icon"
+    type="image/x-icon"
+    href="https://cdn.glitch.global/10289291-dda7-497d-a43c-f017e0457b15/image_2023-12-16_172444899.png?v=1739490392300"
+  />
+  <link
+    rel="stylesheet"
+    href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+  />
+  <style>
+    :root {
+      --bg-base: #0d1117;
+      --bg-surface: #161b22;
+      --bg-elevated: #1c222b;
+      --bg-input: #0d1117;
+      --border-subtle: #2a313c;
+      --border-hover: #3b82f6;
+      --text-primary: #f0f6fc;
+      --text-secondary: #8b949e;
+      --accent: #3b82f6;
+      --accent-soft: rgba(59, 130, 246, 0.16);
+      --danger: #ef4444;
+      --danger-soft: rgba(239, 68, 68, 0.18);
+      --warning: #f59e0b;
+      --warning-soft: rgba(245, 158, 11, 0.18);
+      --ok: #10b981;
+      --ok-soft: rgba(16, 185, 129, 0.16);
+    }
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      margin: 0;
+      background-color: var(--bg-base);
+      color: var(--text-primary);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      font-size: 14px;
+      display: flex;
+      flex-direction: column;
+      height: 100vh;
+      overflow: hidden;
+    }
+
+    /* Topbar matching mp.html */
+    .topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0.65rem 1.25rem;
+      background-color: var(--bg-surface);
+      border-bottom: 1px solid var(--border-subtle);
+      gap: 1rem;
+      flex-wrap: wrap;
+    }
+    .topbar-left {
+      display: flex;
+      align-items: center;
+      gap: 0.75rem;
+    }
+    .section-title {
+      margin: 0;
+      font-size: 1.15rem;
+      font-weight: 700;
+      letter-spacing: -0.01em;
+      color: var(--text-primary);
+    }
+    .topbar-pills {
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+      flex-wrap: wrap;
+    }
+    .status-pill {
+      font-size: 0.78rem;
+      font-weight: 600;
+      color: #93c5fd;
+      background: var(--accent-soft);
+      border: 1px solid rgba(59, 130, 246, 0.35);
+      padding: 0.25rem 0.7rem;
+      border-radius: 999px;
+      white-space: nowrap;
+    }
+    .status-pill.live-alert {
+      color: #fca5a5;
+      background: var(--danger-soft);
+      border-color: rgba(239, 68, 68, 0.45);
+    }
+    .status-pill.standby-alert {
+      color: #fcd34d;
+      background: var(--warning-soft);
+      border-color: rgba(245, 158, 11, 0.4);
+    }
+    .status-pill.quiet {
+      color: #6ee7b7;
+      background: var(--ok-soft);
+      border-color: rgba(16, 185, 129, 0.35);
+    }
+
+    /* Controls Bar matching mp.html */
+    #controls {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.6rem;
+      padding: 0.6rem 1.25rem;
+      background: var(--bg-surface);
+      border-bottom: 1px solid var(--border-subtle);
+      align-items: center;
+    }
+    #controls label {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.4rem;
+      font-size: 0.82rem;
+      font-weight: 600;
+      color: var(--text-secondary);
+    }
+    select, input[type="search"] {
+      background: var(--bg-input);
+      color: var(--text-primary);
+      border: 1px solid var(--border-subtle);
+      padding: 0.4rem 0.65rem;
+      font-size: 0.84rem;
+      border-radius: 6px;
+      outline: none;
+      transition: border-color 0.15s ease, box-shadow 0.15s ease;
+    }
+    select:hover, input[type="search"]:hover {
+      border-color: #485366;
+    }
+    select:focus, input[type="search"]:focus {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 2px rgba(59, 130, 246, 0.25);
+    }
+    select {
+      max-width: 340px;
+    }
+    input[type="search"] {
+      min-width: 160px;
+    }
+    button, .home-link {
+      background: var(--bg-elevated);
+      color: var(--text-primary);
+      border: 1px solid var(--border-subtle);
+      padding: 0.42rem 0.85rem;
+      border-radius: 6px;
+      cursor: pointer;
+      font-weight: 600;
+      font-size: 0.84rem;
+      text-decoration: none;
+      display: inline-flex;
+      align-items: center;
+      transition: background 0.15s ease, border-color 0.15s ease, transform 0.1s ease;
+    }
+    button:hover, .home-link:hover {
+      background: #252c38;
+      border-color: #485366;
+    }
+    button:active, .home-link:active {
+      transform: translateY(1px);
+    }
+    button.active-toggle {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #fff;
+    }
+
+    /* Split-screen Main Content matching mp.html */
+    .main-content {
+      display: flex;
+      flex: 1;
+      overflow: hidden;
+      min-height: 0;
+    }
+    #mainMap {
+      width: 60%;
+      height: 100%;
+      background-color: var(--bg-base);
+      border-right: 1px solid var(--border-subtle);
+      z-index: 1;
+    }
+    .panel-right {
+      width: 40%;
+      height: 100%;
+      display: flex;
+      flex-direction: column;
+      background-color: var(--bg-base);
+      min-height: 0;
+    }
+    .panel-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0.5rem 0.9rem;
+      background: var(--bg-base);
+      border-bottom: 1px solid var(--border-subtle);
+      font-size: 0.78rem;
+      color: var(--text-secondary);
+      gap: 0.5rem;
+    }
+    .panel-header strong {
+      color: var(--text-primary);
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+    }
+    .storm-list {
+      flex: 1;
+      overflow-y: auto;
+      padding: 0.85rem;
+      display: flex;
+      flex-direction: column;
+      gap: 0.8rem;
+      align-content: start;
+    }
+
+    /* Storm Card */
+    .storm-card {
+      background-color: var(--bg-surface);
+      border: 1px solid var(--border-subtle);
+      border-left-width: 4px;
+      border-radius: 10px;
+      padding: 0.85rem 0.95rem;
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
+      transition: border-color 0.15s ease, background-color 0.15s ease;
+      cursor: pointer;
+    }
+    .storm-card:hover {
+      border-top-color: var(--border-hover);
+      border-right-color: var(--border-hover);
+      border-bottom-color: var(--border-hover);
+      background-color: var(--bg-elevated);
+    }
+    .storm-card.selected {
+      border-top-color: var(--accent);
+      border-right-color: var(--accent);
+      border-bottom-color: var(--accent);
+    }
+
+    .highlight-none { border-left-color: #3f4856; }
+    .highlight-green { border-left-color: #22c55e; }
+    .highlight-yellow { border-left-color: #eab308; }
+    .highlight-orange { border-left-color: #f97316; }
+    .highlight-red { border-left-color: #ef4444; }
+    .highlight-pink { border-left-color: #ec4899; }
+    .highlight-purple { border-left-color: #a855f7; }
+
+    .card-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 0.6rem;
+      margin-bottom: 0.55rem;
+    }
+    .card-title-wrap {
+      display: flex;
+      flex-direction: column;
+      gap: 0.15rem;
+    }
+    .card-title {
+      font-weight: 700;
+      font-size: 0.98rem;
+      color: var(--text-primary);
+      display: flex;
+      align-items: center;
+      gap: 0.45rem;
+      flex-wrap: wrap;
+    }
+    .nexrad-tag {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 0.74rem;
+      font-weight: 600;
+      color: var(--text-secondary);
+      background: var(--bg-base);
+      border: 1px solid var(--border-subtle);
+      padding: 0.08rem 0.4rem;
+      border-radius: 4px;
+    }
+    .coords-line {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 0.73rem;
+      color: var(--text-secondary);
+    }
+    .badges-wrap {
+      display: flex;
+      align-items: center;
+      gap: 0.35rem;
+      flex-wrap: wrap;
+      justify-content: flex-end;
+    }
+    .badge {
+      font-size: 0.68rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      padding: 0.18rem 0.5rem;
+      border-radius: 4px;
+      white-space: nowrap;
+    }
+    .badge-neutral {
+      background: rgba(139, 148, 158, 0.14);
+      color: var(--text-secondary);
+      border: 1px solid var(--border-subtle);
+    }
+    .compare-btn {
+      margin-top: 0.5rem;
+      width: 100%;
+      padding: 0.34rem 0.65rem;
+      font-size: 0.76rem;
+      font-weight: 600;
+      background: var(--bg-base);
+      color: #93c5fd;
+      border: 1px solid var(--border-subtle);
+      border-radius: 6px;
+      cursor: pointer;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .compare-btn:hover {
+      background: var(--accent-soft);
+      border-color: var(--accent);
+    }
+    .compare-panel {
+      margin-top: 0.5rem;
+      background: var(--bg-base);
+      border: 1px solid var(--border-subtle);
+      border-radius: 7px;
+      padding: 0.45rem 0.6rem;
+    }
+    .compare-header {
+      display: grid;
+      grid-template-columns: 1.55fr 0.6fr 0.55fr;
+      gap: 0.4rem;
+      font-size: 0.67rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--text-secondary);
+      padding-bottom: 0.3rem;
+      border-bottom: 1px solid var(--border-subtle);
+      margin-bottom: 0.3rem;
+    }
+    .compare-header span:nth-child(2),
+    .compare-header span:nth-child(3) {
+      text-align: right;
+    }
+    .compare-row {
+      display: grid;
+      grid-template-columns: 1.55fr 0.6fr 0.55fr;
+      gap: 0.4rem;
+      align-items: center;
+      padding: 0.24rem 0.3rem;
+      border-radius: 4px;
+      font-size: 0.75rem;
+      font-variant-numeric: tabular-nums;
+      cursor: pointer;
+      transition: background 0.12s ease;
+    }
+    .compare-row:hover {
+      background: rgba(255, 255, 255, 0.05);
+    }
+    .compare-row.active-model {
+      background: var(--accent-soft);
+      outline: 1px solid rgba(59, 130, 246, 0.45);
+    }
+    .compare-name-wrap {
+      display: flex;
+      flex-direction: column;
+      gap: 0.15rem;
+      min-width: 0;
+    }
+    .compare-name {
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      color: var(--text-primary);
+      font-weight: 600;
+    }
+    .compare-bar-bg {
+      height: 4px;
+      width: 100%;
+      background: #21262d;
+      border-radius: 999px;
+      overflow: hidden;
+    }
+    .compare-bar-fill {
+      height: 100%;
+      border-radius: 999px;
+    }
+    .compare-num {
+      text-align: right;
+      font-weight: 700;
+      color: var(--text-primary);
+    }
+    .compare-num.muted {
+      color: var(--text-secondary);
+      font-weight: 600;
+    }
+    .badge-metro {
+      background: rgba(239, 68, 68, 0.16);
+      color: #fca5a5;
+      border: 1px solid rgba(239, 68, 68, 0.35);
+    }
+    .badge-urban {
+      background: rgba(249, 115, 22, 0.16);
+      color: #fdba74;
+      border: 1px solid rgba(249, 115, 22, 0.35);
+    }
+    .badge-suburban {
+      background: rgba(234, 179, 8, 0.14);
+      color: #fde047;
+      border: 1px solid rgba(234, 179, 8, 0.35);
+    }
+    .badge-exurban {
+      background: var(--accent-soft);
+      color: #93c5fd;
+      border: 1px solid rgba(59, 130, 246, 0.35);
+    }
+    .badge-rural {
+      background: var(--ok-soft);
+      color: #6ee7b7;
+      border: 1px solid rgba(16, 185, 129, 0.35);
+    }
+
+
+
+    /* Score Strip */
+    .score-strip {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 0.45rem;
+      background: var(--bg-base);
+      border: 1px solid var(--border-subtle);
+      border-radius: 7px;
+      padding: 0.5rem 0.65rem;
+      margin-bottom: 0.55rem;
+    }
+    .score-cell {
+      display: flex;
+      flex-direction: column;
+      gap: 0.1rem;
+    }
+    .score-label {
+      font-size: 0.68rem;
+      text-transform: uppercase;
+      letter-spacing: 0.03em;
+      color: var(--text-secondary);
+      font-weight: 600;
+    }
+    .score-val {
+      font-size: 1.05rem;
+      font-weight: 800;
+      color: var(--text-primary);
+      font-variant-numeric: tabular-nums;
+    }
+    .score-val.sub {
+      font-size: 0.92rem;
+      font-weight: 700;
+    }
+    .delta-pos {
+      color: #f87171;
+      font-size: 0.72rem;
+      font-weight: 700;
+      margin-left: 0.25rem;
+    }
+    .delta-neg {
+      color: #34d399;
+      font-size: 0.72rem;
+      font-weight: 700;
+      margin-left: 0.25rem;
+    }
+
+    /* Exposure bar + Census line */
+    .exposure-bar-wrap {
+      width: 100%;
+      height: 5px;
+      background: #21262d;
+      border-radius: 999px;
+      overflow: hidden;
+      margin-bottom: 0.4rem;
+    }
+    .exposure-bar-fill {
+      height: 100%;
+      border-radius: 999px;
+      background: linear-gradient(90deg, #10b981 0%, #eab308 45%, #f97316 75%, #ef4444 100%);
+      transition: width 0.25s ease;
+    }
+    .census-line {
+      font-size: 0.74rem;
+      color: var(--text-secondary);
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.25rem 0.7rem;
+      margin-bottom: 0.55rem;
+    }
+    .census-line strong {
+      color: #c9d1d9;
+      font-weight: 600;
+    }
+
+    /* Compact Metric Grid */
+    .metrics-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 0.35rem 0.6rem;
+      font-size: 0.78rem;
+      border-top: 1px solid var(--border-subtle);
+      padding-top: 0.5rem;
+    }
+    .metric-item {
+      display: flex;
+      justify-content: space-between;
+      gap: 0.3rem;
+      color: var(--text-secondary);
+      font-variant-numeric: tabular-nums;
+    }
+    .metric-item strong {
+      color: var(--text-primary);
+      font-weight: 600;
+    }
+    .longevity-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 0.4rem;
+      margin-top: 0.5rem;
+      padding-top: 0.45rem;
+      border-top: 1px solid var(--border-subtle);
+      font-size: 0.75rem;
+      color: var(--text-secondary);
+    }
+    .longevity-row strong {
+      color: var(--text-primary);
+    }
+    .conf-tag {
+      color: #93c5fd;
+      font-weight: 600;
+    }
+
+    .empty-state {
+      background: var(--bg-surface);
+      border: 1px dashed var(--border-subtle);
+      border-radius: 10px;
+      padding: 2rem 1.25rem;
+      text-align: center;
+      color: var(--text-secondary);
+    }
+    .empty-state strong {
+      color: var(--text-primary);
+      display: block;
+      margin-bottom: 0.35rem;
+    }
+
+    /* Dark Scrollbars matching mp.html */
+    ::-webkit-scrollbar {
+      width: 8px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: var(--bg-base);
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #2f3744;
+      border-radius: 4px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: #485366;
+    }
+
+    /* Dark Leaflet Popups matching mp.html */
+    .leaflet-popup-content-wrapper {
+      background-color: var(--bg-surface);
+      color: var(--text-primary);
+      border: 1px solid var(--border-subtle);
+      border-radius: 8px;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.7);
+    }
+    .leaflet-popup-content {
+      color: var(--text-primary);
+      font-family: inherit;
+      font-size: 0.85rem;
+      line-height: 1.45;
+      margin: 10px 12px;
+    }
+    .leaflet-popup-content strong {
+      color: #fff;
+    }
+    .leaflet-popup-tip {
+      background-color: var(--bg-surface);
+    }
+    .leaflet-popup-close-button {
+      color: var(--text-secondary) !important;
+    }
+    .leaflet-popup-close-button:hover {
+      color: #fff !important;
+    }
+
+    @media (max-width: 900px) {
+      .main-content {
+        flex-direction: column;
       }
-      body.light-mode {
-        --bg-color: #ffffff;
-        --text-color: #000000;
-        --card-color: #f1f1f1;
-        --title-color: #000000;
-        --button-bg: #000000;
-        --button-text: #ffffff;
-        --map-border: #ccc;
-      }
-      body {
-        font-family: "Segoe UI", Tahoma, Geneva, Verdana, sans-serif;
-        padding: 20px;
-        background: var(--bg-color);
-        color: var(--text-color);
-        transition: all 0.3s ease;
-      }
-      h1 {
-        text-align: center;
-        color: var(--title-color);
-      }
-      
-      /* Original Button Theme Preserved */
-      .button-container {
-        display: flex;
-        justify-content: center;
-        gap: 10px;
-        margin: 10px auto;
-      }
-      .button-home,
-      #toggleThemeBtn,
-      #toggleColumnsBtn {
-        padding: 10px;
-        background: var(--button-bg);
-        color: var(--button-text);
-        text-align: center;
-        text-decoration: none;
-        border-radius: 8px;
-        font-weight: bold;
-        cursor: pointer;
-        border: none;
-      }
-      .sort-container {
-        text-align: center;
-        margin-bottom: 15px;
-      }
-      .sort-container select {
-        margin-right: 15px;
-        padding: 5px;
-        border-radius: 4px;
-      }
-      
-      /* Main Map Styles */
       #mainMap {
-        height: 400px;
         width: 100%;
-        border-radius: 12px;
-        margin-bottom: 20px;
-        border: 2px solid var(--map-border);
-        box-shadow: 0 4px 8px rgba(0, 0, 0, 0.3);
-        z-index: 1; 
+        height: 44%;
+        border-right: none;
+        border-bottom: 1px solid var(--border-subtle);
       }
-
-      .storm-grid.one {
-        display: grid;
-        grid-template-columns: 1fr;
-        gap: 20px;
+      .panel-right {
+        width: 100%;
+        height: 56%;
       }
-      .storm-grid.two {
-        display: grid;
+      .metrics-grid {
         grid-template-columns: repeat(2, 1fr);
-        gap: 20px;
       }
-      .storm-grid.three {
-        display: grid;
-        grid-template-columns: repeat(3, 1fr);
-        gap: 20px;
+    }
+    @media (max-width: 520px) {
+      .score-strip {
+        grid-template-columns: repeat(2, 1fr);
       }
-      .storm {
-        background: var(--card-color);
-        padding: 15px;
-        border-radius: 12px;
-        box-shadow: 0 4px 8px rgba(0, 0, 0, 0.3);
-      }
-      
-      .highlight-none { border-left: 5px solid transparent; }
-      .highlight-green { border-left: 5px solid green; }
-      .highlight-yellow { border-left: 5px solid yellow; }
-      .highlight-orange { border-left: 5px solid orange; }
-      .highlight-red { border-left: 5px solid red; }
-      .highlight-pink { border-left: 5px solid hotpink; }
-      .highlight-purple { border-left: 5px solid purple; }
-      
-      .map-container {
-        height: 300px;
-        margin-top: 10px;
-        border-radius: 8px;
-        overflow: hidden;
-        display: none;
-        border: 1px solid var(--map-border);
-      }
-      .update-timestamp {
-        text-align: center;
-        font-size: 0.9em;
-        margin-top: 15px;
-        color: var(--text-color);
-      }
-    </style>
-  </head>
-  <body>
-    <h1 id="mainTitle">Storm Intensity Viewer</h1>
-    
-    <div class="button-container">
-      <a href="https://wg-warn-dash.glitch.me/" class="button-home">Home</a>
-      <button id="toggleThemeBtn">Toggle Theme</button>
-      <button id="toggleColumnsBtn">Toggle Columns</button>
+    }
+  </style>
+</head>
+<body>
+  <div class="topbar">
+    <div class="topbar-left">
+      <h2 class="section-title">Storm Intensity Viewer</h2>
     </div>
+    <div class="topbar-pills">
+      <span class="status-pill" id="peakScorePill">Peak: --</span>
+      <span class="status-pill" id="stormCountPill">0 storms</span>
+      <span class="status-pill" id="updateTime">Connecting...</span>
+    </div>
+  </div>
 
-    <div class="sort-container">
-      <label for="modelSelect">Formula Model:</label>
+  <div id="controls">
+    <a href="https://wg-warn-dash.glitch.me/" class="home-link">Home</a>
+    <button id="visibleBtn">Show Visible Only</button>
+    <button id="compareAllBtn">Compare All Models</button>
+    <button id="conesBtn" class="active-toggle">Impact Cones</button>
+    <input type="search" id="searchFilter" placeholder="Filter by Storm ID or NEXRAD..." aria-label="Filter storms" />
+    <label>Model:
       <select id="modelSelect">
-        <option value="base">Weather Goobers Severity Storm Score Index (V2 - OPERATIONAL)</option>
-        <option value="ssiv21">Weather Goobers Severity Storm Score Index (V2.1 - NEXTGEN)</option>
-        <option value="nextgen_experimental">Weather Goobers Severity Storm Score Index (V2.1.1 - EXPERIMENTAL NEXTGEN)</option>
+        <option value="nextgen_human_impact" selected>WG-SSSI V2.1.2 — Human Impact Fork (NEXTGEN)</option>
+        <option value="nextgen_experimental">WG-SSSI V2.1.1 — Experimental NEXTGEN</option>
+        <option value="ssiv21">WG-SSSI V2.1 — NEXTGEN</option>
+        <option value="base">WG-SSSI V2 — Operational</option>
         <option value="googlegemini">Gemini Probabilistic Convection Index (G-PCI)</option>
         <option value="openaichatgpt">OpenAI Structural Severity Model (OA-SSM)</option>
         <option value="claude">Anthropic Adaptive Storm Severity Index (A-ASSI)</option>
@@ -154,534 +657,1128 @@
         <option value="microsoftcopliot">Copilot Severe Storm Dynamics Model (C-SSDM)</option>
         <option value="metamuse">Meta Storm Probabilistic Model (M-SPM)</option>
       </select>
-
-      <label for="sortSelect">Sort by:</label>
+    </label>
+    <label>Sort:
       <select id="sortSelect">
-        <option value="intensity">Storm Intensity</option>
-        <option value="tornado">Tornado Composite Index</option>
+        <option value="intensity">Threat Score</option>
+        <option value="raw_intensity">Raw Met. Intensity</option>
+        <option value="human_mult">Human Impact Factor</option>
+        <option value="tornado">Tornado Composite</option>
         <option value="hail">Max Hail Size</option>
         <option value="dbz">Max dBZ</option>
       </select>
-    </div>
+    </label>
+  </div>
 
+  <div class="main-content">
     <div id="mainMap"></div>
+    <div class="panel-right">
+      <div class="panel-header">
+        <strong>Active Storm Cells</strong>
+        <span id="censusBadge">Census exposure: U.S. TIGERweb</span>
+      </div>
+      <div class="storm-list" id="stormContainer">
+        <div class="empty-state"><strong>Loading live NEXRAD storm attributes...</strong></div>
+      </div>
+    </div>
+  </div>
 
-    <div id="stormContainer" class="storm-grid one">Loading storm data...</div>
-    <div id="updateTime" class="update-timestamp"></div>
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script>
+    const EXCLUDE_NEXRADS = [
+      "TUL", "MCI", "ICH", "OKC", "PHX", "FLL", "MIA", "MCO", "TPA", "PBI", "ATL",
+      "MDW", "ORD", "SDF", "MSY", "BOS", "ADW", "BWI", "DCA", "DTW", "MSP", "STL",
+      "CLT", "RDU", "EWR", "LAS", "JFK", "CVG", "LVE", "CMH", "DAY", "PHL", "PIT",
+      "SJU", "MEM", "BNA", "DAL", "DFW", "HOU", "IAH", "SLC", "IAD", "MKE",
+    ];
+    const ALWAYS_INCLUDE_NEXRADS = ["INX", "SRX", "SGF", "MLB", "TBW"];
 
-    <script>
-      const EXCLUDE_NEXRADS = [
-        "TUL", "MCI", "ICH", "OKC", "PHX", "FLL", "MIA", "MCO", "TPA", "PBI", "ATL", 
-        "MDW", "ORD", "SDF", "MSY", "BOS", "ADW", "BWI", "DCA", "DTW", "MSP", "STL", 
-        "CLT", "RDU", "EWR", "LAS", "JFK", "CVG", "LVE", "CMH", "DAY", "PHL", "PIT", 
-        "SJU", "MEM", "BNA", "DAL", "DFW", "HOU", "IAH", "SLC", "IAD", "MKE",
-      ];
-      const ALWAYS_INCLUDE_NEXRADS = ["INX", "SRX", "SGF", "MLB", "TBW"];
+    // Calibrated constants for the V2.1.2 NextGen Human Impact Fork
+    // Scales raw nextgen_experimental score from 0.45x (rural) up to 1.65x (dense metro core)
+    const HI_POP_WEIGHT = 0.60;
+    const HI_INFRA_WEIGHT = 0.40;
+    const HI_MIN_MULT = 0.45;
+    const HI_MAX_MULT = 1.65;
 
-      // Map Configuration
-      const LIGHT_TILE_URL = "https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png";
-      const ESRI_ATTRIBUTION = "Tiles &copy; Esri &mdash; Esri, HERE, Garmin, FAO, NOAA, USGS";
-      const activeBasemaps = new WeakMap();
-      let mainMap;
-      let mainMapMarkers = L.layerGroup();
-      let activeMiniMaps = {};
+    // All models available for side-by-side comparison on every storm cell
+    const ALL_MODELS = [
+      { id: "nextgen_human_impact", label: "V2.1.2 Human Impact Fork" },
+      { id: "nextgen_experimental", label: "V2.1.1 Experimental" },
+      { id: "ssiv21", label: "V2.1 NextGen" },
+      { id: "base", label: "V2 Operational" },
+      { id: "googlegemini", label: "Gemini (G-PCI)" },
+      { id: "openaichatgpt", label: "OpenAI (OA-SSM)" },
+      { id: "claude", label: "Claude (A-ASSI)" },
+      { id: "grok", label: "xAI Grok (X-ESSI)" },
+      { id: "microsoftcopliot", label: "Copilot (C-SSDM)" },
+      { id: "metamuse", label: "Meta (M-SPM)" },
+    ];
 
-      let currentColumnMode = 1;
-      let rawStormData = [];
-      let stormData = [];
+    const clamp = (val, min, max) => Math.max(min, Math.min(max, val));
 
-      // -----------------------------------------------------------
-      // INITIALIZATION & UI
-      // -----------------------------------------------------------
+    let rawStormData = [];
+    let stormData = [];
+    let showOnlyVisible = false;
+    let selectedStormKey = null;
+    let compareAllExpanded = false;
+    const expandedCompareKeys = new Set();
+    let showImpactCones = true;
+    let probSevereCells = []; // Parsed ProbSevere v3 polygons with bbox & width estimates
+    let probSevereLoaded = false;
+    const markerByKey = new Map();
+    const censusCache = new Map();
+    const pendingCensusLookups = new Set();
 
-      const initMainMap = () => {
-        mainMap = L.map("mainMap").setView([39.8283, -98.5795], 4);
-        applyMapTheme(mainMap);
-        L.tileLayer.wms("https://mesonet.agron.iastate.edu/cgi-bin/wms/nexrad/n0q.cgi", {
-          layers: `nexrad-n0q-900913`,
-          format: "image/png",
-          transparent: true,
-          opacity: 0.7
-        }).addTo(mainMap);
-        mainMapMarkers.addTo(mainMap);
-      };
+    // -----------------------------------------------------------
+    // MAP SETUP (matching mp.html dark Esri basemap + NEXRAD WMS)
+    // -----------------------------------------------------------
+    const map = L.map("mainMap", { attributionControl: false }).setView([36.8, -95.5], 5);
 
-      const applyMapTheme = (mapObj) => {
-        const isLight = document.body.classList.contains("light-mode");
-        const currentBasemap = activeBasemaps.get(mapObj);
-        if (currentBasemap) mapObj.removeLayer(currentBasemap);
+    L.tileLayer(
+      "https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}",
+      { maxNativeZoom: 16, maxZoom: 19, attribution: "" }
+    ).addTo(map);
+    L.tileLayer(
+      "https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Reference/MapServer/tile/{z}/{y}/{x}",
+      { maxNativeZoom: 16, maxZoom: 19, attribution: "" }
+    ).addTo(map);
 
-        let basemap;
-        if (isLight) {
-          mapObj.attributionControl.removeAttribution(ESRI_ATTRIBUTION);
-          basemap = L.tileLayer(LIGHT_TILE_URL, {
-            attribution: '&copy; OpenStreetMap',
-          });
-        } else {
-          mapObj.attributionControl.addAttribution(ESRI_ATTRIBUTION);
-          const labelPane = mapObj.getPane("labelPane") || mapObj.createPane("labelPane");
-          labelPane.style.zIndex = 350;
-          basemap = L.layerGroup([
-            L.tileLayer(
-              "https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}",
-              {
-                maxZoom: 16,
-              }
-            ),
-            L.tileLayer(
-              "https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Reference/MapServer/tile/{z}/{y}/{x}",
-              {
-                maxZoom: 16,
-                pane: "labelPane",
-              }
-            ),
-          ]);
-        }
+    map.createPane("radarPane");
+    map.getPane("radarPane").style.zIndex = 300;
+    L.tileLayer
+      .wms("https://mesonet.agron.iastate.edu/cgi-bin/wms/nexrad/n0q.cgi", {
+        layers: "nexrad-n0q-900913",
+        format: "image/png",
+        transparent: true,
+        opacity: 0.72,
+        pane: "radarPane",
+      })
+      .addTo(map);
 
-        basemap.addTo(mapObj);
-        activeBasemaps.set(mapObj, basemap);
-        
-        mapObj.eachLayer(layer => {
-          if (layer instanceof L.TileLayer.WMS) layer.bringToFront();
-        });
-      };
+    map.createPane("conePane");
+    map.getPane("conePane").style.zIndex = 340;
+    const impactConesLayer = L.layerGroup().addTo(map);
+    const stormMarkersLayer = L.layerGroup().addTo(map);
+    let hasAutoFittedBounds = false;
 
-      document.getElementById("toggleThemeBtn").addEventListener("click", () => {
-        document.body.classList.toggle("light-mode");
-        document.getElementById("mainTitle").style.color =
-          document.body.classList.contains("light-mode") ? "#000" : "#fff";
-        
-        if (mainMap) applyMapTheme(mainMap);
-        Object.values(activeMiniMaps).forEach(mapObj => applyMapTheme(mapObj));
-      });
+    // -----------------------------------------------------------
+    // UTILITIES
+    // -----------------------------------------------------------
+    const getCardinalDirection = (deg) => {
+      const dirs = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"];
+      return dirs[Math.round(((deg + 180) % 360) / 45) % 8];
+    };
 
-      document.getElementById("toggleColumnsBtn").addEventListener("click", () => {
-        currentColumnMode = (currentColumnMode % 3) + 1;
-        const container = document.getElementById("stormContainer");
-        container.className = `storm-grid ${["one", "two", "three"][currentColumnMode - 1]}`;
-      });
+    const knotsToMph = (knots) => (Number(knots) * 1.15078 || 0).toFixed(1);
 
-      document.getElementById("modelSelect").addEventListener("change", () => processAndRender());
-      document.getElementById("sortSelect").addEventListener("change", () => renderStorms());
+    const getHighlightClass = (v) =>
+      v < 35 ? "highlight-none" : v < 50 ? "highlight-green" :
+      v < 70 ? "highlight-yellow" : v < 90 ? "highlight-orange" :
+      v < 110 ? "highlight-red" : v < 350 ? "highlight-pink" : "highlight-purple";
 
-      const getCardinalDirection = (deg) => {
-        const dirs = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"];
-        return dirs[Math.round(((deg + 180) % 360) / 45) % 8];
-      };
+    const getHighlightColor = (v) =>
+      v < 35 ? "#6b7280" : v < 50 ? "#22c55e" :
+      v < 70 ? "#eab308" : v < 90 ? "#f97316" :
+      v < 110 ? "#ef4444" : v < 350 ? "#ec4899" : "#a855f7";
 
-      const knotsToMph = (knots) => (Number(knots) * 1.15078 || 0).toFixed(1);
+    const getStormKey = (s) =>
+      `${s.props.nexrad || "UNK"}_${s.props.storm_id || "NA"}_${s.coords[1].toFixed(3)}_${s.coords[0].toFixed(3)}`;
 
-      const getHighlightClass = (v) =>
-        v < 35 ? "highlight-none" : v < 50 ? "highlight-green" :
-        v < 70 ? "highlight-yellow" : v < 90 ? "highlight-orange" :
-        v < 110 ? "highlight-red" : v < 350 ? "highlight-pink" : "highlight-purple";
 
-      const getHighlightColor = (v) =>
-        v < 35 ? "transparent" : v < 50 ? "green" :
-        v < 70 ? "yellow" : v < 90 ? "orange" :
-        v < 110 ? "red" : v < 350 ? "hotpink" : "purple";
 
-      // -----------------------------------------------------------
-      // CALCULATIONS (MULTI-MODEL SUPPORT)
-      // -----------------------------------------------------------
+    // -----------------------------------------------------------
+    // CENSUS TRACT EXPOSURE LOOKUP (Keyless U.S. Census TIGERweb)
+    // -----------------------------------------------------------
+    const getCacheKey = (lat, lng) => `${lat.toFixed(2)},${lng.toFixed(2)}`;
 
-      const calculateIntensity = (p, model) => {
-        const tvs = p.tvs === "TVS" ? 10 : p.tvs === "NONE" ? 0 : Number(p.tvs) || 0;
-        const meso = Number(p.meso) || 0;
-        const posh = Number(p.posh) || 0;
-        const poh = Number(p.poh) || 0;
-        const size = Number(p.max_size) || 0;
-        const vil = Number(p.vil) || 0;
-        const dbz = Number(p.max_dbz) || 0;
-        const top = Number(p.top) || 0;
+    const fetchCensusForCoord = async (lat, lng) => {
+      const key = getCacheKey(lat, lng);
+      if (censusCache.has(key)) return censusCache.get(key);
+      if (pendingCensusLookups.has(key)) return null;
+      pendingCensusLookups.add(key);
 
-        let base, vil_factor, et_factor, enhanced, tornado_factor, total, longevityBase, longevity;
+      try {
+        // Layer 0: Current Census Tracts (GEOID, AREALAND)
+        const tractUrl =
+          `https://tigerweb.geo.census.gov/arcgis/rest/services/TIGERweb/Tracts_Blocks/MapServer/0/query` +
+          `?geometry=${encodeURIComponent(lng + "," + lat)}` +
+          `&geometryType=esriGeometryPoint&inSR=4326&spatialRel=esriSpatialRelIntersects` +
+          `&outFields=GEOID,NAME,BASENAME,AREALAND&returnGeometry=false&f=json`;
 
-        switch(model) {
-          case 'nextgen_experimental': {
-            const eniFlash = Number(p.eni_flash_rate) || 12;
-            const llAzShear = Number(p.ll_az_shear) || 0.006;
-            const mlAzShear = Number(p.ml_az_shear) || Number(p.pct98MLAzShear) || 0.005;
-            const ebShear = Number(p.eb_shear) || 35;
-            const srh1km = Number(p.srh_0_1km) || 150;
-            const mlCape = Number(p.ml_cape) || 1800;
-            const mesh = Number(p.mesh) || size;
+        const tractRes = await fetch(tractUrl);
+        if (!tractRes.ok) throw new Error(`TIGERweb HTTP ${tractRes.status}`);
+        const tractJson = await tractRes.json();
+        const feat = tractJson.features && tractJson.features[0];
+        if (!feat || !feat.attributes) throw new Error("Outside U.S. tract coverage");
 
-            const legacyHailBase = (posh * 10 + poh + size * 10 + dbz * 0.2) / 5;
-            const hailMetric = Math.max(legacyHailBase, mesh * 25);
-            const flashFactor = eniFlash > 50 ? 1.5 : eniFlash > 15 ? 1.2 : 1;
-            const capeFactor = mlCape > 2000 ? 1.3 : 1;
-            total = hailMetric * flashFactor * capeFactor + llAzShear * 400;
+        const a = feat.attributes;
+        const areaLandSqKm = Math.max((Number(a.AREALAND) || 0) / 1_000_000, 0.25);
 
-            const legacyTornado = (tvs > 0 ? 30 : 0) + meso * 3.2;
-            const modernTornado =
-              (llAzShear > 0.008 ? llAzShear * 1200 : 0) * (srh1km > 150 ? 1.4 : 1);
-            const tornadoIndex = Math.max(legacyTornado, modernTornado);
-
-            const shearNorm = Math.min(Math.max(ebShear, 0) / 50, 1);
-            const rotationNorm = Math.min(Math.max(mlAzShear, 0) / 0.015, 1);
-            const score = shearNorm * 0.7 + rotationNorm * 0.3;
-
-            const raw15 = Math.max(5, 90 - score * 85);
-            const raw1hr = Math.max(5, score * 90);
-            const raw30 = Math.max(5, 100 - raw15 - raw1hr);
-            const totalLongevity = raw15 + raw30 + raw1hr;
-            let p15 = Math.round((raw15 / totalLongevity * 100) / 5) * 5;
-            let p30 = Math.round((raw30 / totalLongevity * 100) / 5) * 5;
-            let p1hr = Math.round((raw1hr / totalLongevity * 100) / 5) * 5;
-
-            const sum = p15 + p30 + p1hr;
-            if (sum !== 100) {
-              const diff = 100 - sum;
-              if (p1hr >= p15 && p1hr >= p30) p1hr += diff;
-              else if (p30 >= p15) p30 += diff;
-              else p15 += diff;
-            }
-
-            const extremity = Math.abs(score - 0.5) * 2;
-            const agreement = 1 - Math.abs(shearNorm - rotationNorm);
-            const rawConfidence = 45 + (extremity * 0.6 + agreement * 0.4) * 50;
-            const confidencePct = Math.max(40, Math.min(95, Math.round(rawConfidence / 5) * 5));
-            const confidenceTier =
-              confidencePct >= 80 ? "High" : confidencePct <= 50 ? "Low (Transition Zone)" : "Moderate";
-
-            return {
-              total_intensity: Number(total.toFixed(2)),
-              tornado_index: Number(tornadoIndex.toFixed(2)),
-              longevity15: Math.max(0, Math.min(100, p15)),
-              longevity30: Math.max(0, Math.min(100, p30)),
-              longevity60: Math.max(0, Math.min(100, p1hr)),
-              confidenceDisplay: `${confidencePct}% (${confidenceTier})`,
-            };
+        // Layer 2: 2020 Census Blocks Urban/Rural flag ('U' or 'R')
+        let urbanFlag = areaLandSqKm <= 8 ? "U" : "R";
+        try {
+          const blkUrl =
+            `https://tigerweb.geo.census.gov/arcgis/rest/services/TIGERweb/Tracts_Blocks/MapServer/2/query` +
+            `?geometry=${encodeURIComponent(lng + "," + lat)}` +
+            `&geometryType=esriGeometryPoint&inSR=4326&spatialRel=esriSpatialRelIntersects` +
+            `&outFields=UR&returnGeometry=false&f=json`;
+          const blkRes = await fetch(blkUrl);
+          if (blkRes.ok) {
+            const blkJson = await blkRes.json();
+            const blkAttr = blkJson.features && blkJson.features[0] && blkJson.features[0].attributes;
+            if (blkAttr && blkAttr.UR) urbanFlag = blkAttr.UR;
           }
-
-          case 'googlegemini':
-            // Gemini Probabilistic Model: Heavy weighting on VIL and Echo Tops for longevity & severe potential
-            base = (posh * 15 + poh * 1.0 + size * 8 + dbz * 0.25) / 5;
-            vil_factor = vil < 20 ? 0.5 
-                        : vil <= 40 ? 1.0 
-                        : vil <= 60 ? 1.5 : 2.0; 
-            et_factor = top >= 50 ? 2.5 
-                        : top >= 40 ? 1.5 
-                        : top >= 30 ? 1 
-                        : top >= 20 ? 0.5 
-                        : 0.1;
-            enhanced = base * (0.5 + vil_factor * 0.5) * (0.6 + et_factor * 0.4);
-            tornado_factor = (tvs ? 30 : 0) + meso * 3.0;
-            total = enhanced + tornado_factor;
-            longevityBase = et_factor * 0.8 + vil_factor * 0.2;
-            break;
-            
-          case 'openaichatgpt':
-            // ChatGPT Structural Model: Emphasizes VIL, Echo Tops, and mesocyclone strength for true severe storm structure over hail-probability bias.
-            base = (posh * 6 + poh * 0.8 + size * 10 + dbz * 0.22) / 5;
-            vil_factor = vil < 15 ? 0.4 
-                        : vil <= 29 ? 0.7 
-                        : vil <= 49 ? 1.3 
-                        : 2.0;
-            et_factor = top >= 52 ? 2.2 
-                    : top >= 44 ? 1.7 
-                    : top >= 35 ? 1.2 
-                    : top >= 26 ? 0.7 
-                    : top >= 18 ? 0.3 
-                    : top >= 9  ? 0.15 
-                    : 0.08;
-            enhanced = base * (0.5 + vil_factor * 0.5) * (0.65 + et_factor * 0.35);
-            tornado_factor = (tvs ? 35 : 0) + meso * 4;
-            total = enhanced + tornado_factor;
-            longevityBase = et_factor * 0.65 + vil_factor * 0.35;
-            break;
-            
-          case 'claude':
-            // Claude Adaptive Model: Prioritizes rotation signatures and updraft strength (DBZ, Echo Tops) with balanced multi-hazard weighting
-            base = (posh * 8 + poh * 1 + size * 7 + dbz * 0.65) / 5.5;
-            vil_factor = vil < 15 ? 0.4 : 
-                        vil <= 29 ? 0.7 : 
-                        vil <= 49 ? 1.2 : 
-                        vil <= 69 ? 1.6 : 2.0;
-            et_factor = top >= 51.9 ? 2.2 :
-                        top >= 43.3 ? 1.6 : 
-                        top >= 34.7 ? 1.0 : 
-                        top >= 26.1 ? 0.6 : 
-                        top >= 17.5 ? 0.3 : 
-                        top >= 8.9 ? 0.15 : 0.1;
-            enhanced = base * (0.5 + vil_factor * 0.35) * (0.6 + et_factor * 0.4);
-            tornado_factor = (tvs ? 35 : 0) + meso * 3.5;
-            total = enhanced + tornado_factor;
-            longevityBase = et_factor * 0.65 + vil_factor * 0.35;
-            break;
-          case 'grok':
-            // Grok xAI Model: Heavy emphasis on maximum hail size + POSH for direct severe-hail damage potential, boosted TVS/mesocyclone for tornado probability, and refined VIL/ET weighting for updraft strength & longevity
-            base = (posh * 12 + poh * 1.0 + size * 15 + dbz * 0.30) / 5;
-            vil_factor = vil < 10 ? 0.40 : 
-                        vil <= 25 ? 0.70 : 
-                        vil <= 40 ? 1.20 : 
-                        vil <= 55 ? 1.60 : 1.90;
-            et_factor = top >= 55 ? 2.2 : 
-                        top >= 47 ? 1.8 : 
-                        top >= 38 ? 1.3 : 
-                        top >= 28 ? 0.8 : 
-                        top >= 18 ? 0.35 : 
-                        top >= 10 ? 0.20 : 0.10;
-            enhanced = base * (0.55 + vil_factor * 0.45) * (0.65 + et_factor * 0.35);
-            tornado_factor = (tvs ? 32 : 0) + meso * 3.0;
-            total = enhanced + tornado_factor;
-            longevityBase = et_factor * 0.65 + vil_factor * 0.35;
-            break;
-
-          case 'microsoftcopliot':
-            // Copilot Severe Storm Dynamics Model (C‑SSDM): Emphasizes hail severity, deep convection, and rotational signatures for true severe potential
-            base = (posh * 15 + poh * 0.5 + size * 10 + dbz * 0.12) / 5;
-
-            vil_factor = vil < 10  ? 0.4  :
-                        vil <= 24 ? 0.7  :
-                        vil <= 44 ? 1.1  :
-                        vil <= 64 ? 1.5  :
-                        1.9;
-
-            et_factor = top < 8.9   ? 0.1 :
-                        top < 17.5  ? 0.2 :
-                        top < 26.1  ? 0.5 :
-                        top < 34.7  ? 0.9 :
-                        top < 43.3  ? 1.4 :
-                        top < 51.9  ? 1.9 :
-                        2.3;
-
-            enhanced = base * (0.5 + vil_factor * 0.5) * (0.6 + et_factor * 0.4);
-            tornado_factor = (tvs ? 35 : 0) + meso * 3.5;
-            total = enhanced + tornado_factor;
-            longevityBase = et_factor * 0.75 + vil_factor * 0.25;
-            break;
-          case 'metamuse':
-            // Muse Spark Probabilistic Model: Heavy weighting on POSH and hail size for severe core, VIL and Echo Top smooth multipliers for longevity & severe potential
-            posh_n = Math.max(0, Math.min(100, posh)) / 100;
-            poh_n = Math.max(0, Math.min(100, poh)) / 100;
-            size_n = Math.min(size, 3.0) / 3.0;
-            dbz_n = Math.max(0, Math.min((dbz - 45) / 25, 1));
-
-            base = 100 * (posh_n * 0.55 + size_n * 0.30 + dbz_n * 0.12 + poh_n * 0.03);
-
-            vil_factor = vil < 15? 0.70
-                        : vil < 25? 0.90
-                        : vil < 40? 1.15
-                        : vil < 55? 1.40
-                        : 1.65;
-
-            et_factor = top < 20? 0.50
-                        : top < 30? 0.80
-                        : top < 40? 1.10
-                        : top < 50? 1.45
-                        : 1.75;
-
-            enhanced = base * (0.55 + vil_factor * 0.45) * (0.60 + et_factor * 0.40);
-            tornado_factor = (tvs? 35 : 0) + Math.min(meso, 10) * 2.2;
-            total = Math.min(100, enhanced * 0.78 + tornado_factor);
-            p_severe = 100 / (1 + Math.exp(-0.09 * (total - 55)));
-            longevityBase = et_factor * 0.60 + vil_factor * 0.40;
-            break;
-          case 'ssiv21':
-            // Improved verison of WG-SSSI V2, put in service on October 24th 2026 and is part of the NEXTGEN suite, foundation for V3 that will be released in 2027
-            base = (posh * 10 + poh * 1 + size * 10.3 + dbz * 0.23) / 5;
-            vil_factor = vil < 13.75 ? 0.43 : 
-                        vil <= 26.4 ? 0.67 : 
-                        vil <= 51 ? 1.38 : 1.88;
-            et_factor = top >= 53 ? 2.13 :
-                        top >= 44.8 ? 1.67 : 
-                        top >= 35.9 ? 1.17 : 
-                        top >= 26.7 ? 0.67 : 
-                        top >= 17.8 ? 0.3 : 
-                        top >= 9.1 ? 0.17 : 0.09;
-            enhanced = base * (0.55 + vil_factor * 0.45) * (0.65 + et_factor * 0.33);
-            tornado_factor = (tvs ? 30.7 : 0) + meso * 3.2;
-            total = enhanced + tornado_factor;
-            longevityBase = et_factor * 0.65 + vil_factor * 0.35;
-            break;
-          case 'base':
-          default:
-            // The exact original base formula
-            base = (posh * 12 + poh * 1.2 + size * 6 + dbz * 0.18) / 5;
-            vil_factor = vil < 15 ? 0.5 
-                        : vil <= 29 ? 0.75 
-                        : vil <= 49 ? 1.25 : 1.75;
-            et_factor = top >= 51.9 ? 2 
-                        : top >= 43.3 ? 1.5 
-                        : top >= 34.7 ? 1 
-                        : top >= 26.1 ? 0.5 
-                        : top >= 17.5 ? 0.25 
-                        : top >= 8.9 ? 0.15 
-                        : 0.1;
-            enhanced = base * (0.6 + vil_factor * 0.4) * (0.7 + et_factor * 0.3);
-            tornado_factor = (tvs ? 25 : 0) + meso * 2.5;
-            total = enhanced + tornado_factor;
-            longevityBase = et_factor * 0.7 + vil_factor * 0.3;
-            break;
+        } catch (_) {
+          // Keep land-area heuristic
         }
 
-        // Standard longevity dictionary (used by all models unless overridden inside the switch)
-        longevity = {
-          0.15: [35, 10, 5], 0.25: [50, 35, 10], 0.5: [75, 50, 35],
-          1: [95, 75, 50], 1.5: [100, 95, 75], 2: [100, 100, 95],
-        }[longevityBase] || [10, 5, 1];
+        // Standard Census tract baseline (~4,000 residents / ~1,750 housing units in urban tracts;
+        // ~1,800 residents / ~850 units in rural tracts). Density scales sharply by tract AREALAND.
+        const estPop = urbanFlag === "U" ? 4000 : 1800;
+        const estHousing = urbanFlag === "U" ? 1750 : 850;
 
-        return {
-          total_intensity: Number(total.toFixed(2)),
-          tornado_index: Number(tornado_factor.toFixed(2)),
-          longevity15: longevity[0] || 10,
-          longevity30: longevity[1] || 5,
-          longevity60: longevity[2] || 1,
+        const record = {
+          geoid: a.GEOID,
+          tractLabel: a.NAME || `Tract ${a.BASENAME || ""}`,
+          areaLandSqKm,
+          population: estPop,
+          housingUnits: estHousing,
+          urbanFlag,
+          resolved: true,
         };
+        censusCache.set(key, record);
+        return record;
+      } catch (_) {
+        const miss = {
+          geoid: null,
+          tractLabel: "Non-U.S. / Unavailable",
+          areaLandSqKm: null,
+          population: null,
+          housingUnits: null,
+          urbanFlag: null,
+          resolved: false,
+        };
+        censusCache.set(key, miss);
+        return miss;
+      } finally {
+        pendingCensusLookups.delete(key);
+      }
+    };
+
+    const computeHumanImpact = (census) => {
+      if (!census) {
+        return {
+          status: "pending",
+          multiplier: 1.0,
+          exposureIndex: null,
+          popDensity: null,
+          tier: "Resolving...",
+          tierClass: "badge-exurban",
+          geoid: null,
+          areaLandSqKm: null,
+          urbanFlag: null,
+        };
+      }
+      if (!census.resolved || !Number.isFinite(census.areaLandSqKm)) {
+        return {
+          status: "unavailable",
+          multiplier: 1.0,
+          exposureIndex: null,
+          popDensity: null,
+          tier: "Neutral",
+          tierClass: "badge-neutral",
+          geoid: null,
+          areaLandSqKm: null,
+          urbanFlag: null,
+        };
+      }
+
+      const safeArea = Math.max(census.areaLandSqKm, 0.25);
+      const popDensity = census.population / safeArea;
+      const infraDensity = census.housingUnits / safeArea;
+
+      // Log-scale normalization handles rural plains (<1/km²) to dense metro cores (>10,000/km²)
+      const popNorm = clamp(Math.log10(popDensity + 1) / 3.8, 0, 1);
+      const infraNorm = clamp(Math.log10(infraDensity + 1) / 3.4, 0, 1);
+      const exposureIndex = HI_POP_WEIGHT * popNorm + HI_INFRA_WEIGHT * infraNorm;
+      const multiplier = HI_MIN_MULT + (HI_MAX_MULT - HI_MIN_MULT) * exposureIndex;
+
+      let tier = "Rural";
+      let tierClass = "badge-rural";
+      if (exposureIndex >= 0.80) {
+        tier = "Metro Core";
+        tierClass = "badge-metro";
+      } else if (exposureIndex >= 0.62) {
+        tier = "Urban";
+        tierClass = "badge-urban";
+      } else if (exposureIndex >= 0.42) {
+        tier = "Suburban";
+        tierClass = "badge-suburban";
+      } else if (exposureIndex >= 0.22) {
+        tier = "Exurban";
+        tierClass = "badge-exurban";
+      }
+
+      return {
+        status: "ok",
+        multiplier,
+        exposureIndex,
+        popDensity,
+        infraDensity,
+        tier,
+        tierClass,
+        geoid: census.geoid,
+        tractLabel: census.tractLabel,
+        areaLandSqKm: safeArea,
+        urbanFlag: census.urbanFlag,
       };
+    };
 
-      // -----------------------------------------------------------
-      // RENDERING
-      // -----------------------------------------------------------
+    // -----------------------------------------------------------
+    // PROBSEVERE V3 & GEODESIC IMPACT CONE HELPERS
+    // -----------------------------------------------------------
+    const toRad = (d) => (d * Math.PI) / 180;
+    const toDeg = (r) => (r * 180) / Math.PI;
 
-      const updateMainMap = () => {
-        mainMapMarkers.clearLayers();
-        
-        if (stormData.length > 0) {
-           const lats = stormData.map(s => s.coords[1]);
-           const lngs = stormData.map(s => s.coords[0]);
-           const bounds = L.latLngBounds(L.latLng(Math.min(...lats), Math.min(...lngs)), L.latLng(Math.max(...lats), Math.max(...lngs)));
-           mainMap.fitBounds(bounds, { padding: [50, 50], maxZoom: 8 });
-        }
+    const destinationPoint = (lat, lng, bearingDeg, distanceKm) => {
+      const R = 6371;
+      const d = distanceKm / R;
+      const brng = toRad(bearingDeg);
+      const lat1 = toRad(lat);
+      const lon1 = toRad(lng);
+      const lat2 = Math.asin(
+        Math.sin(lat1) * Math.cos(d) + Math.cos(lat1) * Math.sin(d) * Math.cos(brng)
+      );
+      const lon2 =
+        lon1 +
+        Math.atan2(
+          Math.sin(brng) * Math.sin(d) * Math.cos(lat1),
+          Math.cos(d) - Math.sin(lat1) * Math.sin(lat2)
+        );
+      return [toDeg(lat2), toDeg(lon2)];
+    };
 
-        stormData.forEach(s => {
-          const color = getHighlightColor(s.total_intensity);
-          if (color === "transparent") return; // don't map extremely weak storms
+    const haversineKm = (lat1, lon1, lat2, lon2) => {
+      const R = 6371;
+      const dLat = toRad(lat2 - lat1);
+      const dLon = toRad(lon2 - lon1);
+      const a =
+        Math.sin(dLat / 2) ** 2 +
+        Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLon / 2) ** 2;
+      return 2 * R * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+    };
 
-          const marker = L.circleMarker([s.coords[1], s.coords[0]], {
-            radius: 8, fillColor: color, color: "#fff", weight: 2, opacity: 1, fillOpacity: 0.9
+    const pointInRing = (lat, lng, ring) => {
+      let inside = false;
+      for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+        const yi = ring[i][1], xi = ring[i][0];
+        const yj = ring[j][1], xj = ring[j][0];
+        const intersect = yi > lat !== yj > lat && lng < ((xj - xi) * (lat - yi)) / (yj - yi) + xi;
+        if (intersect) inside = !inside;
+      }
+      return inside;
+    };
+
+    const fetchProbSevereCells = async () => {
+      try {
+        const res = await fetch("https://realearth.ssec.wisc.edu/api/shapes?products=PROBSEVEREV3");
+        if (!res.ok) throw new Error(`ProbSevere HTTP ${res.status}`);
+        const data = await res.json();
+        const parsed = [];
+
+        (data.features || []).forEach((f) => {
+          const g = f.geometry;
+          if (!g || !g.coordinates) return;
+          const ring = g.type === "Polygon" ? g.coordinates[0] : g.type === "MultiPolygon" ? g.coordinates[0]?.[0] : null;
+          if (!ring || ring.length < 3) return;
+
+          let minLat = Infinity, maxLat = -Infinity, minLng = Infinity, maxLng = -Infinity;
+          for (let i = 0; i < ring.length; i++) {
+            const lng = ring[i][0], lat = ring[i][1];
+            if (lat < minLat) minLat = lat;
+            if (lat > maxLat) maxLat = lat;
+            if (lng < minLng) minLng = lng;
+            if (lng > maxLng) maxLng = lng;
+          }
+          const cLat = (minLat + maxLat) / 2;
+          const cLng = (minLng + maxLng) / 2;
+          const latSpanKm = (maxLat - minLat) * 111.0;
+          const lngSpanKm = (maxLng - minLng) * 111.0 * Math.max(Math.cos(toRad(cLat)), 0.2);
+          const widthKm = clamp((latSpanKm + lngSpanKm) / 2, 4, 38);
+
+          parsed.push({
+            ring,
+            minLat, maxLat, minLng, maxLng,
+            cLat, cLng,
+            widthKm,
+            props: f.properties || {},
           });
-          
-          marker.bindPopup(`
-            <strong>Storm ${s.props.storm_id || "N/A"}</strong><br>
-            Intensity: <b>${s.total_intensity}</b><br>
-            Tornado Index: ${s.tornado_index}<br>
-            Max Hail: ${s.props.max_size || 0} in
+        });
+
+        probSevereCells = parsed;
+        probSevereLoaded = true;
+        if (stormData.length > 0) renderStorms();
+      } catch (err) {
+        console.warn("ProbSevere v3 unavailable; using radar core swath fallback.", err);
+      }
+    };
+
+    const matchProbSevereCell = (lat, lng) => {
+      if (!probSevereCells.length) return null;
+      // Pass 1: exact containment inside ProbSevere polygon
+      for (let i = 0; i < probSevereCells.length; i++) {
+        const c = probSevereCells[i];
+        if (lat >= c.minLat && lat <= c.maxLat && lng >= c.minLng && lng <= c.maxLng) {
+          if (pointInRing(lat, lng, c.ring)) return c;
+        }
+      }
+      // Pass 2: nearest centroid within 30 km
+      let best = null;
+      let bestDist = 30;
+      for (let i = 0; i < probSevereCells.length; i++) {
+        const c = probSevereCells[i];
+        const d = haversineKm(lat, lng, c.cLat, c.cLng);
+        if (d < bestDist) {
+          bestDist = d;
+          best = c;
+        }
+      }
+      return best;
+    };
+
+    const buildImpactConeLatLngs = (lat, lng, bearingDeg, lengthKm, startHalfWidthKm, endHalfWidthKm) => {
+      const endPt = destinationPoint(lat, lng, bearingDeg, lengthKm);
+      const pts = [];
+      const arcSteps = 8;
+
+      // Rear semicircle centered on storm origin
+      for (let i = 0; i <= arcSteps; i++) {
+        const ang = bearingDeg + 90 + (180 * i) / arcSteps;
+        pts.push(destinationPoint(lat, lng, ang, startHalfWidthKm));
+      }
+      // Forward semicircle centered on forecast endpoint (widens with track uncertainty)
+      for (let i = 0; i <= arcSteps; i++) {
+        const ang = bearingDeg - 90 + (180 * i) / arcSteps;
+        pts.push(destinationPoint(endPt[0], endPt[1], ang, endHalfWidthKm));
+      }
+      return { polygon: pts, endPt };
+    };
+
+        // -----------------------------------------------------------
+    // MULTI-MODEL SCORING ENGINE
+    // -----------------------------------------------------------
+    const computeNextGenExperimental = (p) => {
+      const tvs = p.tvs === "TVS" ? 10 : p.tvs === "NONE" ? 0 : Number(p.tvs) || 0;
+      const meso = Number(p.meso) || 0;
+      const posh = Number(p.posh) || 0;
+      const poh = Number(p.poh) || 0;
+      const size = Number(p.max_size) || 0;
+      const dbz = Number(p.max_dbz) || 0;
+
+      const eniFlash = Number(p.eni_flash_rate) || 12;
+      const llAzShear = Number(p.ll_az_shear) || 0.006;
+      const mlAzShear = Number(p.ml_az_shear) || Number(p.pct98MLAzShear) || 0.005;
+      const ebShear = Number(p.eb_shear) || 35;
+      const srh1km = Number(p.srh_0_1km) || 150;
+      const mlCape = Number(p.ml_cape) || 1800;
+      const mesh = Number(p.mesh) || size;
+
+      const legacyHailBase = (posh * 10 + poh + size * 10 + dbz * 0.2) / 5;
+      const hailMetric = Math.max(legacyHailBase, mesh * 25);
+      const flashFactor = eniFlash > 50 ? 1.5 : eniFlash > 15 ? 1.2 : 1;
+      const capeFactor = mlCape > 2000 ? 1.3 : 1;
+      const total = hailMetric * flashFactor * capeFactor + llAzShear * 400;
+
+      const legacyTornado = (tvs > 0 ? 30 : 0) + meso * 3.2;
+      const modernTornado =
+        (llAzShear > 0.008 ? llAzShear * 1200 : 0) * (srh1km > 150 ? 1.4 : 1);
+      const tornadoIndex = Math.max(legacyTornado, modernTornado);
+
+      const vilVal = Number(p.vil) || 0;
+      const topVal = Number(p.top) || 0;
+
+      // Multi-parameter sustainability model (independent survival probabilities at 15/30/60 min)
+      const shearNorm = clamp(ebShear / 55, 0, 1);
+      const rotationNorm = clamp(Math.max(mlAzShear / 0.015, meso / 10), 0, 1);
+      const updraftNorm = clamp(
+        0.45 * (vilVal / 60) + 0.35 * (topVal / 55) + 0.20 * ((dbz - 35) / 35),
+        0,
+        1
+      );
+      const thermoNorm = clamp(0.6 * (mlCape / 2500) + 0.4 * (srh1km / 250), 0, 1);
+      const flashNorm = clamp(eniFlash / 60, 0, 1);
+
+      const sustainability = clamp(
+        0.32 * shearNorm +
+          0.24 * rotationNorm +
+          0.22 * updraftNorm +
+          0.14 * thermoNorm +
+          0.08 * flashNorm,
+        0,
+        1
+      );
+
+      // Characteristic survival lifetime tau (minutes): ~16 min pulse -> ~96 min supercell
+      const tauMin = 16 + Math.pow(sustainability, 1.35) * 80;
+      const surv = (t) => Math.exp(-Math.pow(t / tauMin, 1.25)) * 100;
+
+      const round5 = (v) => clamp(Math.round(v / 5) * 5, 5, 95);
+      let p15 = round5(surv(15));
+      let p30 = Math.min(p15, round5(surv(30)));
+      let p1hr = Math.min(p30, round5(surv(60)));
+
+      // Model confidence from inter-factor agreement + regime clarity
+      const factors = [shearNorm, rotationNorm, updraftNorm, thermoNorm];
+      const meanF = factors.reduce((a, b) => a + b, 0) / factors.length;
+      const spread = Math.sqrt(
+        factors.reduce((acc, f) => acc + (f - meanF) ** 2, 0) / factors.length
+      );
+      const agreement = clamp(1 - spread * 2.1, 0, 1);
+      const extremity = Math.abs(sustainability - 0.5) * 2;
+      const rawConfidence = 42 + (agreement * 0.55 + extremity * 0.45) * 53;
+      const confidencePct = clamp(Math.round(rawConfidence / 5) * 5, 40, 95);
+      const confidenceTier =
+        confidencePct >= 80 ? "High" : confidencePct <= 50 ? "Low (Transition)" : "Moderate";
+
+      return {
+        total_intensity: Number(total.toFixed(2)),
+        tornado_index: Number(tornadoIndex.toFixed(2)),
+        longevity15: p15,
+        longevity30: p30,
+        longevity60: p1hr,
+        sustainability: Number(sustainability.toFixed(2)),
+        halfLifeMin: Math.round(tauMin),
+        confidenceDisplay: `${confidencePct}% (${confidenceTier})`,
+      };
+    };
+
+    const calculateIntensity = (p, model, censusRecord = null) => {
+      const tvs = p.tvs === "TVS" ? 10 : p.tvs === "NONE" ? 0 : Number(p.tvs) || 0;
+      const meso = Number(p.meso) || 0;
+      const posh = Number(p.posh) || 0;
+      const poh = Number(p.poh) || 0;
+      const size = Number(p.max_size) || 0;
+      const vil = Number(p.vil) || 0;
+      const dbz = Number(p.max_dbz) || 0;
+      const top = Number(p.top) || 0;
+
+      let base, vil_factor, et_factor, enhanced, tornado_factor, total, longevityBase, longevity;
+
+      switch (model) {
+        case "nextgen_human_impact": {
+          const met = computeNextGenExperimental(p);
+          const hi = computeHumanImpact(censusRecord);
+          return {
+            ...met,
+            raw_intensity: met.total_intensity,
+            raw_tornado_index: met.tornado_index,
+            total_intensity: Number((met.total_intensity * hi.multiplier).toFixed(2)),
+            tornado_index: Number((met.tornado_index * hi.multiplier).toFixed(2)),
+            humanImpact: hi,
+          };
+        }
+
+        case "nextgen_experimental": {
+          const met = computeNextGenExperimental(p);
+          return {
+            ...met,
+            raw_intensity: met.total_intensity,
+            raw_tornado_index: met.tornado_index,
+            humanImpact: null,
+          };
+        }
+
+        case "googlegemini":
+          base = (posh * 15 + poh * 1.0 + size * 8 + dbz * 0.25) / 5;
+          vil_factor = vil < 20 ? 0.5 : vil <= 40 ? 1.0 : vil <= 60 ? 1.5 : 2.0;
+          et_factor = top >= 50 ? 2.5 : top >= 40 ? 1.5 : top >= 30 ? 1 : top >= 20 ? 0.5 : 0.1;
+          enhanced = base * (0.5 + vil_factor * 0.5) * (0.6 + et_factor * 0.4);
+          tornado_factor = (tvs ? 30 : 0) + meso * 3.0;
+          total = enhanced + tornado_factor;
+          longevityBase = et_factor * 0.8 + vil_factor * 0.2;
+          break;
+
+        case "openaichatgpt":
+          base = (posh * 6 + poh * 0.8 + size * 10 + dbz * 0.22) / 5;
+          vil_factor = vil < 15 ? 0.4 : vil <= 29 ? 0.7 : vil <= 49 ? 1.3 : 2.0;
+          et_factor =
+            top >= 52 ? 2.2 : top >= 44 ? 1.7 : top >= 35 ? 1.2 : top >= 26 ? 0.7 : top >= 18 ? 0.3 : top >= 9 ? 0.15 : 0.08;
+          enhanced = base * (0.5 + vil_factor * 0.5) * (0.65 + et_factor * 0.35);
+          tornado_factor = (tvs ? 35 : 0) + meso * 4;
+          total = enhanced + tornado_factor;
+          longevityBase = et_factor * 0.65 + vil_factor * 0.35;
+          break;
+
+        case "claude":
+          base = (posh * 8 + poh * 1 + size * 7 + dbz * 0.65) / 5.5;
+          vil_factor = vil < 15 ? 0.4 : vil <= 29 ? 0.7 : vil <= 49 ? 1.2 : vil <= 69 ? 1.6 : 2.0;
+          et_factor =
+            top >= 51.9 ? 2.2 : top >= 43.3 ? 1.6 : top >= 34.7 ? 1.0 : top >= 26.1 ? 0.6 : top >= 17.5 ? 0.3 : top >= 8.9 ? 0.15 : 0.1;
+          enhanced = base * (0.5 + vil_factor * 0.35) * (0.6 + et_factor * 0.4);
+          tornado_factor = (tvs ? 35 : 0) + meso * 3.5;
+          total = enhanced + tornado_factor;
+          longevityBase = et_factor * 0.65 + vil_factor * 0.35;
+          break;
+
+        case "grok":
+          base = (posh * 12 + poh * 1.0 + size * 15 + dbz * 0.3) / 5;
+          vil_factor = vil < 10 ? 0.4 : vil <= 25 ? 0.7 : vil <= 40 ? 1.2 : vil <= 55 ? 1.6 : 1.9;
+          et_factor =
+            top >= 55 ? 2.2 : top >= 47 ? 1.8 : top >= 38 ? 1.3 : top >= 28 ? 0.8 : top >= 18 ? 0.35 : top >= 10 ? 0.2 : 0.1;
+          enhanced = base * (0.55 + vil_factor * 0.45) * (0.65 + et_factor * 0.35);
+          tornado_factor = (tvs ? 32 : 0) + meso * 3.0;
+          total = enhanced + tornado_factor;
+          longevityBase = et_factor * 0.65 + vil_factor * 0.35;
+          break;
+
+        case "microsoftcopliot":
+          base = (posh * 15 + poh * 0.5 + size * 10 + dbz * 0.12) / 5;
+          vil_factor = vil < 10 ? 0.4 : vil <= 24 ? 0.7 : vil <= 44 ? 1.1 : vil <= 64 ? 1.5 : 1.9;
+          et_factor =
+            top < 8.9 ? 0.1 : top < 17.5 ? 0.2 : top < 26.1 ? 0.5 : top < 34.7 ? 0.9 : top < 43.3 ? 1.4 : top < 51.9 ? 1.9 : 2.3;
+          enhanced = base * (0.5 + vil_factor * 0.5) * (0.6 + et_factor * 0.4);
+          tornado_factor = (tvs ? 35 : 0) + meso * 3.5;
+          total = enhanced + tornado_factor;
+          longevityBase = et_factor * 0.75 + vil_factor * 0.25;
+          break;
+
+        case "metamuse": {
+          const posh_n = Math.max(0, Math.min(100, posh)) / 100;
+          const poh_n = Math.max(0, Math.min(100, poh)) / 100;
+          const size_n = Math.min(size, 3.0) / 3.0;
+          const dbz_n = Math.max(0, Math.min((dbz - 45) / 25, 1));
+          base = 100 * (posh_n * 0.55 + size_n * 0.3 + dbz_n * 0.12 + poh_n * 0.03);
+          vil_factor = vil < 15 ? 0.7 : vil < 25 ? 0.9 : vil < 40 ? 1.15 : vil < 55 ? 1.4 : 1.65;
+          et_factor = top < 20 ? 0.5 : top < 30 ? 0.8 : top < 40 ? 1.1 : top < 50 ? 1.45 : 1.75;
+          enhanced = base * (0.55 + vil_factor * 0.45) * (0.6 + et_factor * 0.4);
+          tornado_factor = (tvs ? 35 : 0) + Math.min(meso, 10) * 2.2;
+          total = Math.min(100, enhanced * 0.78 + tornado_factor);
+          longevityBase = et_factor * 0.6 + vil_factor * 0.4;
+          break;
+        }
+
+        case "ssiv21":
+          base = (posh * 10 + poh * 1 + size * 10.3 + dbz * 0.23) / 5;
+          vil_factor = vil < 13.75 ? 0.43 : vil <= 26.4 ? 0.67 : vil <= 51 ? 1.38 : 1.88;
+          et_factor =
+            top >= 53 ? 2.13 : top >= 44.8 ? 1.67 : top >= 35.9 ? 1.17 : top >= 26.7 ? 0.67 : top >= 17.8 ? 0.3 : top >= 9.1 ? 0.17 : 0.09;
+          enhanced = base * (0.55 + vil_factor * 0.45) * (0.65 + et_factor * 0.33);
+          tornado_factor = (tvs ? 30.7 : 0) + meso * 3.2;
+          total = enhanced + tornado_factor;
+          longevityBase = et_factor * 0.65 + vil_factor * 0.35;
+          break;
+
+        case "base":
+        default:
+          base = (posh * 12 + poh * 1.2 + size * 6 + dbz * 0.18) / 5;
+          vil_factor = vil < 15 ? 0.5 : vil <= 29 ? 0.75 : vil <= 49 ? 1.25 : 1.75;
+          et_factor =
+            top >= 51.9 ? 2 : top >= 43.3 ? 1.5 : top >= 34.7 ? 1 : top >= 26.1 ? 0.5 : top >= 17.5 ? 0.25 : top >= 8.9 ? 0.15 : 0.1;
+          enhanced = base * (0.6 + vil_factor * 0.4) * (0.7 + et_factor * 0.3);
+          tornado_factor = (tvs ? 25 : 0) + meso * 2.5;
+          total = enhanced + tornado_factor;
+          longevityBase = et_factor * 0.7 + vil_factor * 0.3;
+          break;
+      }
+
+      longevity = {
+        0.15: [35, 10, 5],
+        0.25: [50, 35, 10],
+        0.5: [75, 50, 35],
+        1: [95, 75, 50],
+        1.5: [100, 95, 75],
+        2: [100, 100, 95],
+      }[longevityBase] || [10, 5, 1];
+
+      return {
+        total_intensity: Number(total.toFixed(2)),
+        raw_intensity: Number(total.toFixed(2)),
+        tornado_index: Number(tornado_factor.toFixed(2)),
+        raw_tornado_index: Number(tornado_factor.toFixed(2)),
+        longevity15: longevity[0] || 10,
+        longevity30: longevity[1] || 5,
+        longevity60: longevity[2] || 1,
+        humanImpact: null,
+      };
+    };
+
+    // -----------------------------------------------------------
+    // RENDERING
+    // -----------------------------------------------------------
+    const updateMapMarkers = (visibleList) => {
+      impactConesLayer.clearLayers();
+      stormMarkersLayer.clearLayers();
+      markerByKey.clear();
+      const activeModel = document.getElementById("modelSelect").value;
+      const isNextGenModel =
+        activeModel === "nextgen_experimental" || activeModel === "nextgen_human_impact";
+
+      if (!hasAutoFittedBounds && visibleList.length > 0) {
+        const lats = visibleList.map((s) => s.coords[1]);
+        const lngs = visibleList.map((s) => s.coords[0]);
+        const bounds = L.latLngBounds(
+          L.latLng(Math.min(...lats), Math.min(...lngs)),
+          L.latLng(Math.max(...lats), Math.max(...lngs))
+        );
+        map.fitBounds(bounds, { padding: [50, 50], maxZoom: 8 });
+        hasAutoFittedBounds = true;
+      }
+
+      visibleList.forEach((s) => {
+        const key = getStormKey(s);
+        const color = getHighlightColor(s.total_intensity);
+        const radius = s.humanImpact
+          ? clamp(6 + (s.humanImpact.multiplier || 1) * 4.5, 6, 14)
+          : s.total_intensity >= 110 ? 11 : s.total_intensity >= 70 ? 9 : 7;
+
+        const marker = L.circleMarker([s.coords[1], s.coords[0]], {
+          radius,
+          fillColor: color,
+          color: s.total_intensity >= 110 ? "#fff" : "#0d1117",
+          weight: s.total_intensity >= 110 ? 2.2 : 1.5,
+          opacity: 1,
+          fillOpacity: 0.9,
+        });
+
+        const hiBlock = s.humanImpact
+          ? `<br>Raw Met. Score: ${s.raw_intensity}<br>Human Factor: <b>${s.humanImpact.multiplier.toFixed(2)}x</b> (${s.humanImpact.tier})`
+          : "";
+
+        marker.bindPopup(`
+          <strong>Storm ${s.props.storm_id || "N/A"}</strong> (K${s.props.nexrad || "N/A"})<br>
+          ${s.humanImpact ? "Threat Score" : "Intensity"}: <b>${s.total_intensity}</b>${hiBlock}<br>
+          Tornado Index: ${s.tornado_index}<br>
+          Max Hail: ${s.props.max_size || 0} in | dBZ: ${s.props.max_dbz || 0}
+        `);
+
+        marker.on("click", () => {
+          selectedStormKey = key;
+          const card = document.querySelector(`[data-storm-key="${CSS.escape(key)}"]`);
+          if (card) {
+            document.querySelectorAll(".storm-card.selected").forEach((el) => el.classList.remove("selected"));
+            card.classList.add("selected");
+            card.scrollIntoView({ behavior: "smooth", block: "nearest" });
+          }
+        });
+
+        // Draw predicted impact cone polygon for non-fixed nextgen models
+        if (showImpactCones && isNextGenModel) {
+          const lat = s.coords[1];
+          const lng = s.coords[0];
+          const motionBearingDeg = ((Number(s.props.drct) || 0) + 180) % 360;
+          const speedKnots = Number(s.props.sknt) || 20;
+          const speedKmh = speedKnots * 1.852;
+
+          // Length driven by improved survival maintenance + storm strength
+          const longevityFactor =
+            0.25 * (s.longevity15 / 100) +
+            0.35 * (s.longevity30 / 100) +
+            0.40 * (s.longevity60 / 100);
+          const strengthFactor = clamp((s.raw_intensity || s.total_intensity) / 150, 0.25, 1.35);
+          const horizonMin = clamp(18 + longevityFactor * 36 + (strengthFactor - 0.5) * 14, 15, 65);
+          const lengthKm = clamp(speedKmh * (horizonMin / 60) * (0.85 + 0.3 * strengthFactor), 8, 95);
+
+          // Width driven by matched ProbSevere v3 cell polygon (with radar core fallback)
+          const psMatch = matchProbSevereCell(lat, lng);
+          const startHalfWidthKm = psMatch
+            ? clamp(psMatch.widthKm * 0.55, 3, 18)
+            : clamp(4 + (Number(s.props.vil) || 0) * 0.08 + (Number(s.props.meso) || 0) * 0.4, 4, 12);
+          const endHalfWidthKm = clamp(startHalfWidthKm + lengthKm * 0.14, startHalfWidthKm, 26);
+
+          const { polygon, endPt } = buildImpactConeLatLngs(
+            lat,
+            lng,
+            motionBearingDeg,
+            lengthKm,
+            startHalfWidthKm,
+            endHalfWidthKm
+          );
+
+          const cone = L.polygon(polygon, {
+            pane: "conePane",
+            color,
+            weight: 1.75,
+            dashArray: "5, 5",
+            opacity: 0.9,
+            fillColor: color,
+            fillOpacity: 0.2,
+          });
+
+          const trackLine = L.polyline([[lat, lng], endPt], {
+            pane: "conePane",
+            color: "#f0f6fc",
+            weight: 1.25,
+            dashArray: "4, 6",
+            opacity: 0.65,
+          });
+
+          const widthSource = psMatch
+            ? `ProbSevere v3 (${psMatch.widthKm.toFixed(1)} km cell)`
+            : "Radar core fallback";
+          cone.bindPopup(`
+            <strong>Predicted Impact Swath — Storm ${s.props.storm_id || "N/A"}</strong><br>
+            Forecast Horizon: <b>~${Math.round(horizonMin)} min</b> (${(lengthKm * 0.621371).toFixed(1)} mi)<br>
+            Half-Life (τ): <b>${s.halfLifeMin || "--"} min</b><br>
+            Maintenance: 15m ${s.longevity15}% &middot; 30m ${s.longevity30}% &middot; 60m ${s.longevity60}%<br>
+            Swath Width: ${widthSource}<br>
+            ${s.humanImpact ? `Human-Scaled Score: <b>${s.total_intensity}</b> (${s.humanImpact.multiplier.toFixed(2)}x)` : `Raw Score: <b>${s.total_intensity}</b>`}
           `);
-          
-          mainMapMarkers.addLayer(marker);
-        });
-      };
 
-      const createMiniMap = (id, coords) => {
-        if (L.DomUtil.get(id)._leaflet_id) {
-          L.DomUtil.get(id)._leaflet_id = null;
-        }
-        const map = L.map(id).setView([coords[1], coords[0]], 8);
-        applyMapTheme(map);
-        L.tileLayer.wms("https://mesonet.agron.iastate.edu/cgi-bin/wms/nexrad/n0q.cgi", {
-            layers: `nexrad-n0q-900913`, format: "image/png", transparent: true,
-        }).addTo(map);
-        L.marker([coords[1], coords[0]]).addTo(map);
-        activeMiniMaps[id] = map;
-      };
-
-      const renderStorms = () => {
-        const sort = document.getElementById("sortSelect").value;
-        const c = document.getElementById("stormContainer");
-        c.innerHTML = "";
-        activeMiniMaps = {}; 
-
-        const sorted = [...stormData].sort((a, b) => {
-          if (sort === "tornado") return b.tornado_index - a.tornado_index;
-          if (sort === "hail") return (b.props.max_size || 0) - (a.props.max_size || 0);
-          if (sort === "dbz") return (b.props.max_dbz || 0) - (a.props.max_dbz || 0);
-          return b.total_intensity - a.total_intensity;
-        });
-
-        if (sorted.length === 0) {
-            c.innerHTML = "<p>No active severe storms meet the criteria currently.</p>";
-            return;
+          impactConesLayer.addLayer(cone);
+          impactConesLayer.addLayer(trackLine);
         }
 
-        sorted.forEach((s, i) => {
-          const p = s.props;
-          const div = document.createElement("div");
-          div.className = `storm ${getHighlightClass(s.total_intensity)}`;
-          const mid = `map-${i}`;
-          const tid = `toggle-${mid}`;
+        stormMarkersLayer.addLayer(marker);
+        markerByKey.set(key, marker);
+      });
+    };
 
-          div.innerHTML = `
-            <strong>Storm ID:</strong> ${p.storm_id || "N/A"}<br>
-            <strong>NEXRAD:</strong> K${p.nexrad || "N/A"}<br>
-            <strong>Storm Intensity Index:</strong> ${s.total_intensity}<br>
-            <strong>Tornado Composite Index:</strong> ${s.tornado_index}<br>
-            <strong>Direction:</strong> ${p.drct ? getCardinalDirection(p.drct) : "N/A"}<br>
-            <strong>Speed:</strong> ${p.sknt ? knotsToMph(p.sknt) : "N/A"} mph<br>
-            <strong>Likelihood of Severe Hail:</strong> ${p.posh || 0}%<br>
-            <strong>Likelihood of Hail:</strong> ${p.poh || 0}%<br>
-            <strong>Max Hail Size:</strong> ${p.max_size || 0} in<br>
-            <strong>Max dBZ:</strong> ${p.max_dbz || 0} dBZ<br>
-            <strong>Vertically Integrated Liquid:</strong> ${p.vil || 0} kg/m<sup>2</sup><br>
-            <strong>Tornado Vortex Signature Strength:</strong> ${p.tvs || 0}<br>
-            <strong>Mesocyclone Strength:</strong> ${p.meso || 0}<br>
-            <strong>Echo Top Height:</strong> ${p.top || 0} kft<br>
-            <strong>15 Min Maint.:</strong> ${s.longevity15}% | 
-            <strong>30 Min:</strong> ${s.longevity30}% | 
-            <strong>60 Min:</strong> ${s.longevity60}%
-            ${s.confidenceDisplay ? `<br><strong>Model Confidence:</strong> <span style="color: #4da6ff;">${s.confidenceDisplay}</span>` : ""}
-            <br>
-            <button id="${tid}" style="margin-top:10px; padding:5px 10px; cursor:pointer;">Toggle Storm Map</button>
-            <div id="${mid}" class="map-container"></div>
+    const getFilteredAndSorted = () => {
+      const sort = document.getElementById("sortSelect").value;
+      const search = (document.getElementById("searchFilter").value || "").trim().toLowerCase();
+      const bounds = showOnlyVisible ? map.getBounds() : null;
+
+      const filtered = stormData.filter((s) => {
+        if (search) {
+          const sid = String(s.props.storm_id || "").toLowerCase();
+          const rad = String(s.props.nexrad || "").toLowerCase();
+          if (!sid.includes(search) && !rad.includes(search) && !(`k${rad}`).includes(search)) {
+            return false;
+          }
+        }
+        if (bounds && !bounds.contains([s.coords[1], s.coords[0]])) return false;
+        return true;
+      });
+
+      filtered.sort((a, b) => {
+        if (sort === "raw_intensity") return (b.raw_intensity || 0) - (a.raw_intensity || 0);
+        if (sort === "human_mult") {
+          const ma = a.humanImpact ? a.humanImpact.multiplier : 1;
+          const mb = b.humanImpact ? b.humanImpact.multiplier : 1;
+          return mb - ma;
+        }
+        if (sort === "tornado") return b.tornado_index - a.tornado_index;
+        if (sort === "hail") return (b.props.max_size || 0) - (a.props.max_size || 0);
+        if (sort === "dbz") return (b.props.max_dbz || 0) - (a.props.max_dbz || 0);
+        return b.total_intensity - a.total_intensity;
+      });
+
+      return filtered;
+    };
+
+    const renderStorms = () => {
+      const list = getFilteredAndSorted();
+      const container = document.getElementById("stormContainer");
+      const activeModel = document.getElementById("modelSelect").value;
+
+      document.getElementById("censusBadge").textContent =
+        activeModel === "nextgen_human_impact"
+          ? "Census exposure: U.S. TIGERweb"
+          : "Human impact scaling off";
+
+      // Update topbar peak score pill
+      const peakEl = document.getElementById("peakScorePill");
+      if (list.length > 0) {
+        const peak = Math.max(...list.map((s) => s.total_intensity));
+        peakEl.textContent = `Peak: ${peak.toFixed(1)}`;
+        peakEl.className = peak >= 110 ? "status-pill live-alert" : peak >= 70 ? "status-pill standby-alert" : "status-pill";
+      } else {
+        peakEl.textContent = "Peak: --";
+        peakEl.className = "status-pill quiet";
+      }
+
+      document.getElementById("stormCountPill").textContent =
+        `${list.length} active ${list.length === 1 ? "storm" : "storms"}`;
+
+      updateMapMarkers(list);
+
+      if (list.length === 0) {
+        container.innerHTML = `
+          <div class="empty-state">
+            <strong>No qualifying storms match the current view.</strong>
+            <span>Try clearing filters, zooming out, or waiting for the next radar update.</span>
+          </div>
+        `;
+        return;
+      }
+
+      container.innerHTML = "";
+      list.forEach((s) => {
+        const p = s.props;
+        const hi = s.humanImpact;
+        const key = getStormKey(s);
+
+
+        const card = document.createElement("div");
+        card.className = `storm-card ${getHighlightClass(s.total_intensity)}${selectedStormKey === key ? " selected" : ""}`;
+        card.dataset.stormKey = key;
+
+        let hiSection = "";
+        if (hi) {
+          const pctDelta = Math.round((hi.multiplier - 1) * 100);
+          const deltaLabel = pctDelta >= 0 ? `+${pctDelta}%` : `${pctDelta}%`;
+          const deltaCls = pctDelta >= 0 ? "delta-pos" : "delta-neg";
+          const barPct = hi.exposureIndex !== null ? Math.round(hi.exposureIndex * 100) : 50;
+
+          hiSection = `
+            <div class="score-strip">
+              <div class="score-cell">
+                <span class="score-label">Threat Score</span>
+                <span class="score-val">${s.total_intensity}<span class="${deltaCls}">${deltaLabel}</span></span>
+              </div>
+              <div class="score-cell">
+                <span class="score-label">Raw Met. Score</span>
+                <span class="score-val sub">${s.raw_intensity}</span>
+              </div>
+              <div class="score-cell">
+                <span class="score-label">Human Factor</span>
+                <span class="score-val sub">${hi.multiplier.toFixed(2)}x</span>
+              </div>
+            </div>
+            <div class="exposure-bar-wrap" title="Exposure Index: ${barPct}%">
+              <div class="exposure-bar-fill" style="width:${barPct}%"></div>
+            </div>
+            <div class="census-line">
+              <span><strong>Tract:</strong> ${hi.geoid || (hi.status === "pending" ? "Resolving..." : "N/A")}</span>
+              ${hi.areaLandSqKm !== null ? `<span><strong>Area:</strong> ${hi.areaLandSqKm.toFixed(1)} km²</span>` : ""}
+              ${hi.popDensity !== null ? `<span><strong>Est. Density:</strong> ${Math.round(hi.popDensity).toLocaleString()}/km²</span>` : ""}
+              ${hi.urbanFlag ? `<span><strong>Class:</strong> ${hi.urbanFlag === "U" ? "Urban" : "Rural"}</span>` : ""}
+            </div>
+          `;
+        } else {
+          hiSection = `
+            <div class="score-strip">
+              <div class="score-cell">
+                <span class="score-label">Intensity Score</span>
+                <span class="score-val">${s.total_intensity}</span>
+              </div>
+              <div class="score-cell">
+                <span class="score-label">Tornado Index</span>
+                <span class="score-val sub">${s.tornado_index}</span>
+              </div>
+              <div class="score-cell">
+                <span class="score-label">Max Hail</span>
+                <span class="score-val sub">${p.max_size || 0} in</span>
+              </div>
+            </div>
+          `;
+        }
+
+        card.innerHTML = `
+          <div class="card-top">
+            <div class="card-title-wrap">
+              <div class="card-title">
+                Storm ${p.storm_id || "N/A"}
+                <span class="nexrad-tag">K${p.nexrad || "N/A"}</span>
+              </div>
+              <div class="coords-line">${s.coords[1].toFixed(3)}, ${s.coords[0].toFixed(3)} &middot; ${p.drct ? getCardinalDirection(p.drct) : "N/A"} @ ${p.sknt ? knotsToMph(p.sknt) : "N/A"} mph</div>
+            </div>
+            <div class="badges-wrap">
+              ${hi ? `<span class="badge ${hi.tierClass}">${hi.tier}</span>` : ""}
+            </div>
+          </div>
+          ${hiSection}
+          <div class="metrics-grid">
+            <div class="metric-item"><span>Tornado</span><strong>${s.tornado_index}</strong></div>
+            <div class="metric-item"><span>POSH</span><strong>${p.posh || 0}%</strong></div>
+            <div class="metric-item"><span>POH</span><strong>${p.poh || 0}%</strong></div>
+            <div class="metric-item"><span>Hail</span><strong>${p.max_size || 0} in</strong></div>
+            <div class="metric-item"><span>Max dBZ</span><strong>${p.max_dbz || 0}</strong></div>
+            <div class="metric-item"><span>VIL</span><strong>${p.vil || 0}</strong></div>
+            <div class="metric-item"><span>Echo Top</span><strong>${p.top || 0} kft</strong></div>
+            <div class="metric-item"><span>TVS</span><strong>${p.tvs || 0}</strong></div>
+            <div class="metric-item"><span>Meso</span><strong>${p.meso || 0}</strong></div>
+          </div>
+          <div class="longevity-row">
+            <span>Maint.: <strong>15m</strong> ${s.longevity15}% &middot; <strong>30m</strong> ${s.longevity30}% &middot; <strong>60m</strong> ${s.longevity60}%${s.halfLifeMin ? ` &middot; &tau; <strong>${s.halfLifeMin}m</strong>` : ""}</span>
+            ${s.confidenceDisplay ? `<span class="conf-tag">Conf: ${s.confidenceDisplay}</span>` : ""}
+          </div>
+          <button class="compare-btn" type="button" data-compare-toggle="${key}">
+            <span>Compare All ${ALL_MODELS.length} Models</span>
+            <span>${(compareAllExpanded || expandedCompareKeys.has(key)) ? "Hide ▲" : "Show ▼"}</span>
+          </button>
+          <div class="compare-panel" style="display:${(compareAllExpanded || expandedCompareKeys.has(key)) ? "block" : "none"};"></div>
+        `;
+
+        card.addEventListener("click", () => {
+          selectedStormKey = key;
+          document.querySelectorAll(".storm-card.selected").forEach((el) => el.classList.remove("selected"));
+          card.classList.add("selected");
+          const marker = markerByKey.get(key);
+          map.setView([s.coords[1], s.coords[0]], Math.max(map.getZoom(), 8), { animate: true });
+          if (marker) marker.openPopup();
+        });
+
+        const compareBtn = card.querySelector(".compare-btn");
+        const comparePanel = card.querySelector(".compare-panel");
+
+        const populateComparePanel = () => {
+          const censusRec = censusCache.get(getCacheKey(s.coords[1], s.coords[0])) || null;
+          const rows = ALL_MODELS.map((m) => {
+            const res = calculateIntensity(p, m.id, censusRec);
+            return { ...m, score: res.total_intensity, tornado: res.tornado_index };
+          });
+          const maxScore = Math.max(...rows.map((r) => r.score), 1);
+
+          comparePanel.innerHTML = `
+            <div class="compare-header">
+              <span>Model</span>
+              <span>Score</span>
+              <span>Tornado</span>
+            </div>
+            ${rows.map((r) => {
+              const barPct = clamp((r.score / maxScore) * 100, 2, 100);
+              const color = getHighlightColor(r.score);
+              const isActive = r.id === activeModel;
+              return `
+                <div class="compare-row${isActive ? " active-model" : ""}" data-select-model="${r.id}" title="Click to switch active model">
+                  <div class="compare-name-wrap">
+                    <span class="compare-name">${r.label}</span>
+                    <div class="compare-bar-bg">
+                      <div class="compare-bar-fill" style="width:${barPct.toFixed(1)}%; background:${color};"></div>
+                    </div>
+                  </div>
+                  <span class="compare-num">${r.score.toFixed(2)}</span>
+                  <span class="compare-num muted">${r.tornado.toFixed(1)}</span>
+                </div>
+              `;
+            }).join("")}
           `;
 
-          c.appendChild(div);
-          document.getElementById(tid).addEventListener("click", () => {
-            const mapDiv = document.getElementById(mid);
-            const isVisible = mapDiv.style.display === "block";
-            mapDiv.style.display = isVisible ? "none" : "block";
-            
-            if (!isVisible) {
-                createMiniMap(mid, s.coords);
-            } else {
-                delete activeMiniMaps[mid];
-            }
-          });
-        });
-      };
-
-      const processAndRender = () => {
-        const activeModel = document.getElementById("modelSelect").value;
-        
-        stormData = rawStormData
-          .map((f) => {
-            const props = f.properties;
-            const coords = f.geometry.coordinates;
-            const result = calculateIntensity(props, activeModel);
-            return { props, coords, ...result };
-          })
-          .filter((s) => s.total_intensity >= 20 && (s.props.range || 0) < 130);
-          
-        renderStorms();
-        updateMainMap();
-      };
-
-      const loadStormData = () => {
-        fetch("https://mesonet.agron.iastate.edu/geojson/nexrad_attr.py")
-          .then((res) => res.json())
-          .then((data) => {
-            rawStormData = data.features.filter((f) => {
-              const nexrad = (f.properties.nexrad || "").toUpperCase();
-              return ALWAYS_INCLUDE_NEXRADS.includes(nexrad) || !EXCLUDE_NEXRADS.includes(nexrad);
+          comparePanel.querySelectorAll(".compare-row").forEach((rowEl) => {
+            rowEl.addEventListener("click", (ev) => {
+              ev.stopPropagation();
+              const modelId = rowEl.dataset.selectModel;
+              document.getElementById("modelSelect").value = modelId;
+              processAndRender();
             });
-            
-            processAndRender();
-            
-            const now = new Date();
-            document.getElementById("updateTime").textContent = 
-                `Last updated at ${now.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}`;
-          })
-          .catch((e) => {
-            document.getElementById("stormContainer").innerText = "Failed to load storm data.";
-            console.error(e);
           });
-      };
+        };
 
-      initMainMap();
-      loadStormData();
-      setInterval(loadStormData, 120000);
-    </script>
-  </body>
+        if (compareAllExpanded || expandedCompareKeys.has(key)) {
+          populateComparePanel();
+        }
+
+        compareBtn.addEventListener("click", (ev) => {
+          ev.stopPropagation();
+          const isOpen = comparePanel.style.display === "block";
+          if (isOpen) {
+            expandedCompareKeys.delete(key);
+            comparePanel.style.display = "none";
+            compareBtn.querySelector("span:last-child").textContent = "Show ▼";
+          } else {
+            expandedCompareKeys.add(key);
+            populateComparePanel();
+            comparePanel.style.display = "block";
+            compareBtn.querySelector("span:last-child").textContent = "Hide ▲";
+          }
+        });
+
+        container.appendChild(card);
+      });
+    };
+
+    const processAndRender = () => {
+      const activeModel = document.getElementById("modelSelect").value;
+      const lookupsToTrigger = [];
+
+      stormData = rawStormData
+        .map((f) => {
+          const props = f.properties;
+          const coords = f.geometry.coordinates;
+          const key = getCacheKey(coords[1], coords[0]);
+          const cachedCensus = activeModel === "nextgen_human_impact" ? censusCache.get(key) || null : null;
+
+          const result = calculateIntensity(props, activeModel, cachedCensus);
+          const keep = result.raw_intensity >= 20 && (props.range || 0) < 130;
+
+          if (keep && activeModel === "nextgen_human_impact" && !cachedCensus && !pendingCensusLookups.has(key)) {
+            lookupsToTrigger.push({ lat: coords[1], lng: coords[0] });
+          }
+
+          return keep ? { props, coords, ...result } : null;
+        })
+        .filter(Boolean);
+
+      renderStorms();
+
+      if (lookupsToTrigger.length > 0) {
+        const batch = lookupsToTrigger.slice(0, 15);
+        Promise.allSettled(batch.map((item) => fetchCensusForCoord(item.lat, item.lng))).then(() => {
+          if (document.getElementById("modelSelect").value === "nextgen_human_impact") {
+            processAndRender();
+          }
+        });
+      }
+    };
+
+    const loadStormData = () => {
+      fetch("https://mesonet.agron.iastate.edu/geojson/nexrad_attr.py")
+        .then((res) => {
+          if (!res.ok) throw new Error(`HTTP ${res.status}`);
+          return res.json();
+        })
+        .then((data) => {
+          rawStormData = (data.features || []).filter((f) => {
+            const nexrad = (f.properties.nexrad || "").toUpperCase();
+            return ALWAYS_INCLUDE_NEXRADS.includes(nexrad) || !EXCLUDE_NEXRADS.includes(nexrad);
+          });
+
+          processAndRender();
+
+          const now = new Date();
+          document.getElementById("updateTime").textContent =
+            `Updated ${now.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}`;
+        })
+        .catch((err) => {
+          console.error(err);
+          document.getElementById("updateTime").textContent = "Feed unavailable";
+          document.getElementById("peakScorePill").textContent = "OFFLINE";
+          document.getElementById("peakScorePill").className = "status-pill standby-alert";
+          document.getElementById("stormContainer").innerHTML = `
+            <div class="empty-state">
+              <strong>Failed to load live NEXRAD storm data.</strong>
+              <span>Retrying automatically every 2 minutes.</span>
+            </div>
+          `;
+        });
+    };
+
+    // Event bindings
+    document.getElementById("modelSelect").addEventListener("change", () => processAndRender());
+    document.getElementById("sortSelect").addEventListener("change", () => renderStorms());
+    document.getElementById("searchFilter").addEventListener("input", () => renderStorms());
+
+    const visibleBtn = document.getElementById("visibleBtn");
+    visibleBtn.addEventListener("click", () => {
+      showOnlyVisible = !showOnlyVisible;
+      visibleBtn.classList.toggle("active-toggle", showOnlyVisible);
+      renderStorms();
+    });
+
+    const conesBtn = document.getElementById("conesBtn");
+    conesBtn.addEventListener("click", () => {
+      showImpactCones = !showImpactCones;
+      conesBtn.classList.toggle("active-toggle", showImpactCones);
+      renderStorms();
+    });
+
+    const compareAllBtn = document.getElementById("compareAllBtn");
+    compareAllBtn.addEventListener("click", () => {
+      compareAllExpanded = !compareAllExpanded;
+      compareAllBtn.classList.toggle("active-toggle", compareAllExpanded);
+      if (!compareAllExpanded) expandedCompareKeys.clear();
+      renderStorms();
+    });
+
+    map.on("moveend", () => {
+      if (showOnlyVisible) renderStorms();
+    });
+
+    fetchProbSevereCells();
+    loadStormData();
+    setInterval(loadStormData, 120000);
+    setInterval(fetchProbSevereCells, 120000);
+  </script>
+</body>
 </html>
