@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Storm Intensity Viewer</title>
+  <title>Storm Intensity Viewer — Forecaster Console</title>
   <link
     rel="icon"
     type="image/x-icon"
@@ -542,6 +542,28 @@
       color: #93c5fd;
       font-weight: 600;
     }
+    .lsr-strip {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.35rem;
+      margin-top: 0.45rem;
+      font-size: 0.72rem;
+    }
+    .lsr-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.25rem;
+      padding: 0.14rem 0.45rem;
+      border-radius: 4px;
+      font-weight: 600;
+      border: 1px solid var(--border-subtle);
+      background: var(--bg-base);
+      color: var(--text-primary);
+    }
+    .lsr-pill.lsr-t { border-color: #ef4444; color: #fca5a5; background: rgba(239, 68, 68, 0.15); }
+    .lsr-pill.lsr-g { border-color: #f97316; color: #fdba74; background: rgba(249, 115, 22, 0.14); }
+    .lsr-pill.lsr-d { border-color: #eab308; color: #fde047; background: rgba(234, 179, 8, 0.13); }
+    .lsr-pill.lsr-h { border-color: #22d3ee; color: #67e8f9; background: rgba(34, 211, 238, 0.13); }
 
     .empty-state {
       background: var(--bg-surface);
@@ -643,6 +665,7 @@
     <button id="visibleBtn">Show Visible Only</button>
     <button id="compareAllBtn">Compare All Models</button>
     <button id="conesBtn" class="active-toggle">Impact Cones</button>
+    <button id="lsrBtn" class="active-toggle">LSRs (90m)</button>
     <input type="search" id="searchFilter" placeholder="Filter by Storm ID or NEXRAD..." aria-label="Filter storms" />
     <label>Model:
       <select id="modelSelect">
@@ -725,6 +748,11 @@
     let showImpactCones = true;
     let probSevereCells = []; // Parsed ProbSevere v3 polygons with bbox & width estimates
     let probSevereLoaded = false;
+    let showLsrMarkers = true;
+    let activeLsrReports = []; // Severe LSRs <= 1.50 hrs (90 min) old across any WFO
+    const LSR_MAX_AGE_MIN = 90; // 1.50 hours
+    const LSR_MATCH_RADIUS_KM = 40;
+    const LSR_SCORING_TYPES = new Set(["T", "G", "D", "H", "C"]);
     const markerByKey = new Map();
     const censusCache = new Map();
     const pendingCensusLookups = new Set();
@@ -758,6 +786,9 @@
     map.createPane("conePane");
     map.getPane("conePane").style.zIndex = 340;
     const impactConesLayer = L.layerGroup().addTo(map);
+    map.createPane("lsrPane");
+    map.getPane("lsrPane").style.zIndex = 410;
+    const lsrMarkersLayer = L.layerGroup().addTo(map);
     const stormMarkersLayer = L.layerGroup().addTo(map);
     let hasAutoFittedBounds = false;
 
@@ -1065,9 +1096,224 @@
     };
 
         // -----------------------------------------------------------
+    // LOCAL STORM REPORTS (LSR) — <= 1.50 HRS, ANY WFO
+    // -----------------------------------------------------------
+    const parseLsrTimestampMs = (props) => {
+      const raw = props.VALID || props.valid || "";
+      if (!raw) return NaN;
+      const str = String(raw).trim();
+      // Schema A: YYYYMMDDHHmm (UTC), e.g. "202612200730"
+      if (/^\d{12}$/.test(str)) {
+        const y = Number(str.slice(0, 4));
+        const m = Number(str.slice(4, 6)) - 1;
+        const d = Number(str.slice(6, 8));
+        const hh = Number(str.slice(8, 10));
+        const mm = Number(str.slice(10, 12));
+        return Date.UTC(y, m, d, hh, mm);
+      }
+      // Schema B: ISO timestamp, e.g. "2024-05-07T05:34:00Z"
+      const parsed = Date.parse(str);
+      return Number.isFinite(parsed) ? parsed : NaN;
+    };
+
+    const getLsrColor = (code) => {
+      if (code === "T") return "#ef4444";
+      if (code === "G") return "#f97316";
+      if (code === "D") return "#eab308";
+      if (code === "H") return "#22d3ee";
+      return "#a78bfa";
+    };
+
+    const fetchLsrReports = async () => {
+      try {
+        const res = await fetch("https://mesonet.agron.iastate.edu/data/gis/shape/4326/us/lsr_24hour.geojson");
+        if (!res.ok) throw new Error(`LSR HTTP ${res.status}`);
+        const data = await res.json();
+        const nowMs = Date.now();
+        const maxAgeMs = LSR_MAX_AGE_MIN * 60 * 1000;
+        const fresh = [];
+
+        (data.features || []).forEach((f) => {
+          const p = f.properties || {};
+          const code = String(p.TYPECODE || p.type || "").trim().toUpperCase();
+          if (!LSR_SCORING_TYPES.has(code)) return;
+
+          const tsMs = parseLsrTimestampMs(p);
+          if (!Number.isFinite(tsMs)) return;
+          const ageMs = nowMs - tsMs;
+          // Strictly ingest reports <= 1.50 hrs (90 min) old (allow slight clock skew up to -5 min)
+          if (ageMs < -5 * 60 * 1000 || ageMs > maxAgeMs) return;
+
+          const coords = f.geometry && f.geometry.coordinates;
+          const lng = coords ? Number(coords[0]) : Number(p.LON ?? p.lon);
+          const lat = coords ? Number(coords[1]) : Number(p.LAT ?? p.lat);
+          if (!Number.isFinite(lat) || !Number.isFinite(lng)) return;
+
+          const rawMag = p.MAG ?? p.magf ?? p.magnitude;
+          const mag = rawMag !== null && rawMag !== undefined && rawMag !== "" ? Number(rawMag) : null;
+          const ageMin = Math.max(0, Math.round(ageMs / 60000));
+
+          fresh.push({
+            code,
+            typetext: String(p.TYPETEXT || p.typetext || code).trim(),
+            mag: Number.isFinite(mag) ? mag : null,
+            city: String(p.CITY || p.city || "").trim(),
+            county: String(p.COUNTY || p.county || "").trim(),
+            state: String(p.STATE || p.state || p.st || "").trim(),
+            wfo: String(p.WFO || p.wfo || "").trim(),
+            source: String(p.SOURCE || p.source || "").trim(),
+            remark: String(p.REMARK || p.remark || "").trim(),
+            tsMs,
+            ageMin,
+            lat,
+            lng,
+          });
+        });
+
+        activeLsrReports = fresh;
+        renderLsrMarkers();
+        if (rawStormData.length > 0) processAndRender();
+      } catch (err) {
+        console.warn("LSR 24h feed unavailable; scoring proceeds without LSR boosts.", err);
+      }
+    };
+
+    const renderLsrMarkers = () => {
+      lsrMarkersLayer.clearLayers();
+      if (!showLsrMarkers || activeLsrReports.length === 0) return;
+
+      activeLsrReports.forEach((r) => {
+        const col = getLsrColor(r.code);
+        const marker = L.circleMarker([r.lat, r.lng], {
+          pane: "lsrPane",
+          radius: r.code === "T" ? 6.5 : 4.5,
+          fillColor: col,
+          color: "#0d1117",
+          weight: 1.5,
+          opacity: 1,
+          fillOpacity: 0.92,
+        });
+        const magStr =
+          r.mag !== null
+            ? r.code === "H" ? `${r.mag} in` : r.code === "G" ? `${r.mag} mph` : `${r.mag}`
+            : "";
+        marker.bindPopup(`
+          <strong>${r.typetext}${magStr ? ` (${magStr})` : ""}</strong><br>
+          ${r.city ? `${r.city}, ` : ""}${r.county ? `${r.county} Co, ` : ""}${r.state} (${r.wfo})<br>
+          Age: <b>${r.ageMin} min ago</b> &middot; ${r.source || "Unknown"}
+          ${r.remark ? `<br><span style="color:#8b949e;">${r.remark}</span>` : ""}
+        `);
+        lsrMarkersLayer.addLayer(marker);
+      });
+    };
+
+    // Back-advects the storm cell to where it was when each LSR occurred
+    // so fast-moving storms with delayed reports still match accurately along their track.
+    const matchLsrsForCoord = (lat, lng, drctDeg = null, sknt = null) => {
+      if (!activeLsrReports.length) return null;
+      const nowMs = Date.now();
+      const maxAgeMs = LSR_MAX_AGE_MIN * 60 * 1000;
+      let tornadoCount = 0;
+      let funnelCount = 0;
+      let damageCount = 0;
+      let maxHail = 0;
+      let maxHailDecay = 0;
+      let hailCount = 0;
+      let maxWind = 0;
+      let windCount = 0;
+      let totalBoost = 0;
+      let tornadoBoost = 0;
+      let hasTds = false;
+      const matched = [];
+
+      for (let i = 0; i < activeLsrReports.length; i++) {
+        const r = activeLsrReports[i];
+        const ageMs = nowMs - r.tsMs;
+        if (ageMs > maxAgeMs) continue; // enforce 1.50 hr cutoff at scoring time
+        const ageMin = Math.max(0, ageMs / 60000);
+        const hasMotion = Number.isFinite(Number(drctDeg)) && Number.isFinite(Number(sknt)) && Number(sknt) > 0;
+        let isMatch = false;
+        let backAdvected = false;
+        let distKm = haversineKm(lat, lng, r.lat, r.lng);
+
+        if (hasMotion) {
+          // Reverse heading: drct is direction storm is moving FROM (already points backward!)
+          const backBearingDeg = ((Number(drctDeg) % 360) + 360) % 360;
+          const speedKmPerMin = (Number(sknt) * 1.852) / 60;
+          const estPast = destinationPoint(lat, lng, backBearingDeg, speedKmPerMin * ageMin);
+          const trackDistKm = haversineKm(estPast[0], estPast[1], r.lat, r.lng);
+          // Modest uncertainty cone grows with report age for turning/deviant motion (28 km -> max 45 km)
+          const trackTolKm = clamp(28 + ageMin * 0.2, 28, 45);
+          if (trackDistKm <= trackTolKm) {
+            isMatch = true;
+            backAdvected = distKm > LSR_MATCH_RADIUS_KM;
+            distKm = trackDistKm;
+          } else if (distKm <= 25) {
+            // Very close to current core regardless of minor steering error
+            isMatch = true;
+          }
+        } else if (distKm <= LSR_MATCH_RADIUS_KM) {
+          isMatch = true;
+        }
+
+        if (!isMatch) continue;
+
+        const decay = clamp(1 - ageMin / 120, 0.25, 1.0);
+        matched.push({ ...r, ageMin: Math.round(ageMin), decay, backAdvected, distKm: Math.round(distKm) });
+
+        if (r.code === "T") {
+          tornadoCount++;
+          if (/\bTDS\b|DEBRIS/i.test(r.remark)) hasTds = true;
+          totalBoost += (tornadoCount === 1 ? 28 : 6) * decay;
+          tornadoBoost += (tornadoCount === 1 ? 35 : 8) * decay;
+        } else if (r.code === "C") {
+          funnelCount++;
+          tornadoBoost += 10 * decay;
+          totalBoost += 6 * decay;
+        } else if (r.code === "H") {
+          hailCount++;
+          const h = r.mag || 0;
+          if (h > maxHail) maxHail = h;
+          if (decay > maxHailDecay) maxHailDecay = decay;
+          // Hail magnitude is now calibrated bidirectionally (up or down) against radar size/MESH/POSH/POH
+        } else if (r.code === "G") {
+          windCount++;
+          const w = r.mag || 0;
+          if (w > maxWind) maxWind = w;
+          if (w >= 80) totalBoost += 32 * decay;
+          else if (w >= 70) totalBoost += 22 * decay;
+          else if (w >= 58) totalBoost += 14 * decay;
+          else if (w >= 50) totalBoost += 6 * decay;
+        } else if (r.code === "D") {
+          damageCount++;
+          totalBoost += (damageCount === 1 ? 10 : 3) * decay;
+        }
+      }
+
+      if (!matched.length) return null;
+      const trackRecovered = matched.filter((m) => m.backAdvected).length;
+      return {
+        count: matched.length,
+        trackRecovered,
+        tornadoCount,
+        funnelCount,
+        damageCount,
+        maxHail,
+        maxHailDecay,
+        hailCount,
+        maxWind,
+        windCount,
+        hasTds,
+        totalBoost: clamp(totalBoost, 0, 55),
+        tornadoBoost: clamp(tornadoBoost, 0, 50),
+        reports: matched,
+      };
+    };
+
+        // -----------------------------------------------------------
     // MULTI-MODEL SCORING ENGINE
     // -----------------------------------------------------------
-    const computeNextGenExperimental = (p) => {
+    const computeNextGenExperimental = (p, lsrSummary = null, hasProbSevere = false) => {
       const tvs = p.tvs === "TVS" ? 10 : p.tvs === "NONE" ? 0 : Number(p.tvs) || 0;
       const meso = Number(p.meso) || 0;
       const posh = Number(p.posh) || 0;
@@ -1083,16 +1329,51 @@
       const mlCape = Number(p.ml_cape) || 1800;
       const mesh = Number(p.mesh) || size;
 
-      const legacyHailBase = (posh * 10 + poh + size * 10 + dbz * 0.2) / 5;
-      const hailMetric = Math.max(legacyHailBase, mesh * 25);
+      // Bidirectional ground-truth hail calibration when fresh hail LSRs exist:
+      // Gently blends radar-estimated size/MESH/POSH/POH toward observed LSR hail magnitude
+      // (can nudge score DOWN when LSRs are smaller than radar, or UP when larger).
+      let effSize = size;
+      let effMesh = mesh;
+      let effPosh = posh;
+      let effPoh = poh;
+      let hailCalDir = null; // "up" | "down" | "match"
+
+      if (lsrSummary && lsrSummary.hailCount > 0 && lsrSummary.maxHail > 0) {
+        const obsHail = lsrSummary.maxHail;
+        const baseWeight = lsrSummary.hailCount >= 3 ? 0.65 : lsrSummary.hailCount === 2 ? 0.55 : 0.40;
+        const calWeight = clamp(baseWeight * (lsrSummary.maxHailDecay || 0.7), 0.15, 0.65);
+
+        effSize = size > 0 ? size * (1 - calWeight) + obsHail * calWeight : obsHail;
+        effMesh = mesh > 0 ? mesh * (1 - calWeight) + obsHail * calWeight : obsHail;
+
+        // Ground-truth hail confirmation for POH / POSH
+        effPoh = Math.max(poh, 100);
+        if (obsHail >= 1.0) {
+          effPosh = Math.max(posh, Math.round(posh * (1 - calWeight) + 95 * calWeight));
+        } else {
+          // Observed max hail below 1.0" severe threshold nudges POSH downward proportionally
+          const targetPosh = clamp((obsHail / 1.0) * 60, 10, 60);
+          effPosh = Math.round(posh * (1 - calWeight) + targetPosh * calWeight);
+        }
+
+        const radarRef = Math.max(size, mesh);
+        if (obsHail > radarRef + 0.05) hailCalDir = "up";
+        else if (obsHail < radarRef - 0.05) hailCalDir = "down";
+        else hailCalDir = "match";
+      }
+
+      const legacyHailBase = (effPosh * 10 + effPoh + effSize * 10 + dbz * 0.2) / 5;
+      const hailMetric = Math.max(legacyHailBase, effMesh * 25);
       const flashFactor = eniFlash > 50 ? 1.5 : eniFlash > 15 ? 1.2 : 1;
       const capeFactor = mlCape > 2000 ? 1.3 : 1;
-      const total = hailMetric * flashFactor * capeFactor + llAzShear * 400;
+      const lsrTotalBoost = lsrSummary ? lsrSummary.totalBoost : 0;
+      const radarTotal = hailMetric * flashFactor * capeFactor + llAzShear * 400;
 
       const legacyTornado = (tvs > 0 ? 30 : 0) + meso * 3.2;
       const modernTornado =
         (llAzShear > 0.008 ? llAzShear * 1200 : 0) * (srh1km > 150 ? 1.4 : 1);
-      const tornadoIndex = Math.max(legacyTornado, modernTornado);
+      const lsrTornadoBoost = lsrSummary ? lsrSummary.tornadoBoost : 0;
+      const radarTornado = Math.max(legacyTornado, modernTornado);
 
       const vilVal = Number(p.vil) || 0;
       const topVal = Number(p.top) || 0;
@@ -1127,18 +1408,56 @@
       let p30 = Math.min(p15, round5(surv(30)));
       let p1hr = Math.min(p30, round5(surv(60)));
 
-      // Model confidence from inter-factor agreement + regime clarity
-      const factors = [shearNorm, rotationNorm, updraftNorm, thermoNorm];
-      const meanF = factors.reduce((a, b) => a + b, 0) / factors.length;
-      const spread = Math.sqrt(
-        factors.reduce((acc, f) => acc + (f - meanF) ** 2, 0) / factors.length
+      // Real Scoring Confidence (avoids flatlining on missing NextGen fallback constants)
+      // 1) Signal agreement across live, actually-varying radar channels
+      const hailSig = clamp((effPosh / 100) * 0.45 + (effPoh / 100) * 0.20 + (Math.max(effSize, effMesh) / 2.25) * 0.35, 0, 1);
+      const dbzSig = clamp((dbz - 35) / 35, 0, 1);
+      const vilSig = clamp(vilVal / 65, 0, 1);
+      const topSig = clamp(topVal / 55, 0, 1);
+      const liveChannels = [hailSig, dbzSig, vilSig, topSig];
+      if (tvs > 0 || meso > 0) {
+        liveChannels.push(clamp(tvs > 0 ? 0.9 : meso / 10, 0, 1));
+      }
+      const chMean = liveChannels.reduce((a, b) => a + b, 0) / liveChannels.length;
+      const chStd = Math.sqrt(
+        liveChannels.reduce((acc, v) => acc + (v - chMean) ** 2, 0) / liveChannels.length
       );
-      const agreement = clamp(1 - spread * 2.1, 0, 1);
-      const extremity = Math.abs(sustainability - 0.5) * 2;
-      const rawConfidence = 42 + (agreement * 0.55 + extremity * 0.45) * 53;
-      const confidencePct = clamp(Math.round(rawConfidence / 5) * 5, 40, 95);
+      const signalAgreement = clamp(1 - chStd * 2.2, 0, 1);
+
+      // 2) Radar beam geometry quality (overshoot/widening past ~70 nm lowers confidence)
+      const rangeVal = Number(p.range);
+      const rangeQuality = Number.isFinite(rangeVal)
+        ? clamp(1 - Math.max(0, rangeVal - 30) / 130, 0.25, 1.0)
+        : 0.65;
+
+      // 3) Actual input completeness (tracks measured fields vs. fallback defaults)
+      const isPresent = (val) => val !== undefined && val !== null && val !== "";
+      const coreFields = [p.posh, p.poh, p.max_size, p.max_dbz, p.vil, p.top, p.range];
+      const coreRatio = coreFields.filter(isPresent).length / coreFields.length;
+      const ngFields = [p.eni_flash_rate, p.ll_az_shear, p.ml_az_shear ?? p.pct98MLAzShear, p.eb_shear, p.srh_0_1km, p.ml_cape, p.mesh];
+      const ngRatio = ngFields.filter(isPresent).length / ngFields.length;
+      const completeness = clamp(coreRatio * 0.72 + ngRatio * 0.28, 0, 1);
+
+      // 4) External cross-check bonuses (ProbSevere v3 polygon + fresh <= 90m LSRs)
+      const psBonus = hasProbSevere ? 6 : 0;
+      const lsrBonus = lsrSummary ? Math.min(15, lsrSummary.count * 5) : 0;
+
+      // Weighted confidence score (1% precision so storms differentiate cleanly)
+      const baseConf = 28 + signalAgreement * 28 + rangeQuality * 20 + completeness * 14;
+      const confidencePct = clamp(Math.round(baseConf + psBonus + lsrBonus), 30, 95);
       const confidenceTier =
-        confidencePct >= 80 ? "High" : confidencePct <= 50 ? "Low (Transition)" : "Moderate";
+        confidencePct >= 78 ? "High" : confidencePct >= 55 ? "Moderate" : "Low";
+
+      // Conservative confidence dampening on radar-estimated portion when quality confidence < 78%
+      // Scales smoothly from 1.00x (High, >=78%) down to 0.72x (Low, 30%), while leaving confirmed LSR boosts intact.
+      const confFactor =
+        confidencePct >= 78
+          ? 1.0
+          : clamp(0.72 + ((confidencePct - 30) / (78 - 30)) * 0.28, 0.72, 1.0);
+
+      const total = radarTotal * confFactor + lsrTotalBoost;
+      const tornadoIndex = radarTornado * confFactor + lsrTornadoBoost;
+      const confSuffix = confFactor < 1.0 ? ` · ×${confFactor.toFixed(2)}` : "";
 
       return {
         total_intensity: Number(total.toFixed(2)),
@@ -1148,11 +1467,15 @@
         longevity60: p1hr,
         sustainability: Number(sustainability.toFixed(2)),
         halfLifeMin: Math.round(tauMin),
-        confidenceDisplay: `${confidencePct}% (${confidenceTier})`,
+        confidencePct,
+        confFactor: Number(confFactor.toFixed(2)),
+        confidenceDisplay: `${confidencePct}% (${confidenceTier})${confSuffix}`,
+        lsrSummary,
+        hailCalibration: hailCalDir ? { dir: hailCalDir, effSize: Number(effSize.toFixed(2)), effPosh, effPoh } : null,
       };
     };
 
-    const calculateIntensity = (p, model, censusRecord = null) => {
+    const calculateIntensity = (p, model, censusRecord = null, lsrSummary = null, hasProbSevere = false) => {
       const tvs = p.tvs === "TVS" ? 10 : p.tvs === "NONE" ? 0 : Number(p.tvs) || 0;
       const meso = Number(p.meso) || 0;
       const posh = Number(p.posh) || 0;
@@ -1166,7 +1489,7 @@
 
       switch (model) {
         case "nextgen_human_impact": {
-          const met = computeNextGenExperimental(p);
+          const met = computeNextGenExperimental(p, lsrSummary, hasProbSevere);
           const hi = computeHumanImpact(censusRecord);
           return {
             ...met,
@@ -1179,7 +1502,7 @@
         }
 
         case "nextgen_experimental": {
-          const met = computeNextGenExperimental(p);
+          const met = computeNextGenExperimental(p, lsrSummary, hasProbSevere);
           return {
             ...met,
             raw_intensity: met.total_intensity,
@@ -1593,6 +1916,16 @@
             <span>Maint.: <strong>15m</strong> ${s.longevity15}% &middot; <strong>30m</strong> ${s.longevity30}% &middot; <strong>60m</strong> ${s.longevity60}%${s.halfLifeMin ? ` &middot; &tau; <strong>${s.halfLifeMin}m</strong>` : ""}</span>
             ${s.confidenceDisplay ? `<span class="conf-tag">Conf: ${s.confidenceDisplay}</span>` : ""}
           </div>
+          ${s.lsrSummary ? `
+            <div class="lsr-strip">
+              ${s.lsrSummary.tornadoCount ? `<span class="lsr-pill lsr-t">TORNADO &times;${s.lsrSummary.tornadoCount}${s.lsrSummary.hasTds ? " (TDS)" : ""}</span>` : ""}
+              ${s.lsrSummary.maxWind ? `<span class="lsr-pill lsr-g">WIND ${s.lsrSummary.maxWind} mph</span>` : ""}
+              ${s.lsrSummary.damageCount ? `<span class="lsr-pill lsr-d">DMG &times;${s.lsrSummary.damageCount}</span>` : ""}
+              ${s.lsrSummary.maxHail ? `<span class="lsr-pill lsr-h">HAIL ${s.lsrSummary.maxHail} in${s.hailCalibration ? (s.hailCalibration.dir === "down" ? " &darr;" : s.hailCalibration.dir === "up" ? " &uarr;" : " =") : ""}</span>` : ""}
+              ${s.lsrSummary.totalBoost > 0 ? `<span class="lsr-pill">W/T +${s.lsrSummary.totalBoost.toFixed(1)}</span>` : ""}
+              ${s.lsrSummary.trackRecovered > 0 ? `<span class="lsr-pill" title="Recovered via storm-relative back-advection along motion vector">TRACK &times;${s.lsrSummary.trackRecovered}</span>` : ""}
+            </div>
+          ` : ""}
           <button class="compare-btn" type="button" data-compare-toggle="${key}">
             <span>Compare All ${ALL_MODELS.length} Models</span>
             <span>${(compareAllExpanded || expandedCompareKeys.has(key)) ? "Hide ▲" : "Show ▼"}</span>
@@ -1614,8 +1947,11 @@
 
         const populateComparePanel = () => {
           const censusRec = censusCache.get(getCacheKey(s.coords[1], s.coords[0])) || null;
+          const lsrRec = matchLsrsForCoord(s.coords[1], s.coords[0], p.drct, p.sknt);
+          const hasPsRec = Boolean(matchProbSevereCell(s.coords[1], s.coords[0]));
           const rows = ALL_MODELS.map((m) => {
-            const res = calculateIntensity(p, m.id, censusRec);
+            const isNgRow = m.id === "nextgen_experimental" || m.id === "nextgen_human_impact";
+            const res = calculateIntensity(p, m.id, censusRec, isNgRow ? lsrRec : null, isNgRow ? hasPsRec : false);
             return { ...m, score: res.total_intensity, tornado: res.tornado_index };
           });
           const maxScore = Math.max(...rows.map((r) => r.score), 1);
@@ -1688,8 +2024,11 @@
           const coords = f.geometry.coordinates;
           const key = getCacheKey(coords[1], coords[0]);
           const cachedCensus = activeModel === "nextgen_human_impact" ? censusCache.get(key) || null : null;
+          const isNg = activeModel === "nextgen_experimental" || activeModel === "nextgen_human_impact";
+          const lsrSummary = isNg ? matchLsrsForCoord(coords[1], coords[0], props.drct, props.sknt) : null;
+          const hasPsMatch = isNg ? Boolean(matchProbSevereCell(coords[1], coords[0])) : false;
 
-          const result = calculateIntensity(props, activeModel, cachedCensus);
+          const result = calculateIntensity(props, activeModel, cachedCensus, lsrSummary, hasPsMatch);
           const keep = result.raw_intensity >= 20 && (props.range || 0) < 130;
 
           if (keep && activeModel === "nextgen_human_impact" && !cachedCensus && !pendingCensusLookups.has(key)) {
@@ -1756,6 +2095,13 @@
       renderStorms();
     });
 
+    const lsrBtn = document.getElementById("lsrBtn");
+    lsrBtn.addEventListener("click", () => {
+      showLsrMarkers = !showLsrMarkers;
+      lsrBtn.classList.toggle("active-toggle", showLsrMarkers);
+      renderLsrMarkers();
+    });
+
     const conesBtn = document.getElementById("conesBtn");
     conesBtn.addEventListener("click", () => {
       showImpactCones = !showImpactCones;
@@ -1776,9 +2122,11 @@
     });
 
     fetchProbSevereCells();
+    fetchLsrReports();
     loadStormData();
     setInterval(loadStormData, 120000);
     setInterval(fetchProbSevereCells, 120000);
+    setInterval(fetchLsrReports, 120000);
   </script>
 </body>
 </html>
