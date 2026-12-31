@@ -5600,7 +5600,7 @@
         "src": "https://fl511.com/map/Cctv/2484"
     },
     {
-        "id": "FLI4atI758.6",
+        "id": "FLI4atI7586",
         "coords": [
             28.00238,
             -82.32763
@@ -15056,20 +15056,6 @@
         "src": "https://fl511.com/map/Cctv/1832"
     },
     {
-        "id": "FLI95NBCollectorroselleCCTV19",
-        "coords": [
-            30.32126,
-            -81.68122
-        ],
-        "name": "I-95 NB Collector (roselle) CCTV_19",
-        "state": "Florida",
-        "region": "northern",
-        "route": "I10",
-        "type": "image",
-        "network": "DOT",
-        "src": "https://fl511.com/map/Cctv/1794"
-    },
-    {
         "_comment": "I 10 IN LOUISIANA"
     },
     {
@@ -15680,7 +15666,7 @@
             30.25958,
             -92.01567
         ],
-        "name": "I-10 @ I-49",
+        "name": "I-10 @ I-49I-49",
         "state": "Louisiana",
         "region": "southern",
         "route": "I10",
