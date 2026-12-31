@@ -93,7 +93,7 @@
         "type": "image",
         "network": "DOT"
     },
-	    {
+    {
         "_comment": "STATE HIGHWAYS IN FLORIDA"
     },
     {
@@ -923,7 +923,7 @@
         "src": "https://fl511.com/map/Cctv/4043"
     },
     {
-        "id": "FLnoneatFloridasTurnpike",
+        "id": "FL429atFloridasTurnpike",
         "coords": [
             28.54736,
             -81.55795
@@ -1483,7 +1483,7 @@
         "src": "https://fl511.com/map/Cctv/3078"
     },
     {
-        "id": "FLnoneMM433SB",
+        "id": "FL429MM433SB",
         "coords": [
             28.80377,
             -81.51598
@@ -1749,7 +1749,7 @@
         "src": "https://fl511.com/map/Cctv/4126"
     },
     {
-        "id": "FLnoneMM479NB",
+        "id": "FL429MM479NB",
         "coords": [
             28.80948,
             -81.44523
@@ -3714,7 +3714,7 @@
         "network": "DOT",
         "src": "https://www.511la.org/map/Cctv/295"
     },
-	{
+    {
         "_comment": "STATE HIGHWAYS IN MISSOURI"
     },
     {
@@ -25259,7 +25259,7 @@
         "type": "image",
         "network": "DOT"
     },
-	    {
+    {
         "_comment": "I 64 IN MISSOURI"
     },
     {
@@ -26385,7 +26385,7 @@
         "network": "DOT",
         "src": "https://www.kcscout.net/TransSuite.VCS.CameraSnapshots/K070WBC-01.jpg"
     },
-	    {
+    {
         "_comment": "I-70 IN MISSOURI"
     },
     {
@@ -28593,7 +28593,7 @@
         "type": "image",
         "network": "DOT"
     },
-	    {
+    {
         "_comment": "I 270 IN MISSOURI"
     },
     {
